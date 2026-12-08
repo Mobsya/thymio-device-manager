@@ -73,10 +73,10 @@
       "kind": "archive"
     },
     "openssl": {
-      "url": "https://github.com/openssl/openssl/releases/download/openssl-3.6.4/openssl-3.6.4.tar.gz",
-      "revision": "3.6.4",
+      "url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
+      "revision": "3.5.10",
       "file": "openssl.tar.gz",
-      "sha256": "9bffaa1ad1e07b354c21bd3324ec02fa15579f45a7d0494b3e74bc449b7333ef",
+      "sha256": "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03",
       "kind": "archive"
     },
     "belle": {
