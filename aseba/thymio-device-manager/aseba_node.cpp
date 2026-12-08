@@ -647,7 +647,7 @@ void aseba_node::on_description_received() {
     auto it = std::find_if(m_variables.begin(), m_variables.end(),
                            [](const aseba_vm_variable& var) { return var.name == "_fwversion"; });
     if(it != m_variables.end()) {
-        write_message(std::make_shared<Aseba::GetVariables>(native_id(), it->start, it->size));
+        request_variable_values(it, it + 1);
     }
 
     if(m_description.protocolVersion >= 6 &&
@@ -682,27 +682,33 @@ void aseba_node::request_device_info() {
 
 // ask the node to dump its memory.
 void aseba_node::request_variables() {
+    // Older protocol versions use full reads because changed-variable polling can stall the node.
+    if(!m_resend_all_variables && m_description.protocolVersion >= 100) {
+        write_message(std::make_shared<Aseba::GetChangedVariables>(native_id()));
+        return;
+    }
 
+    m_resend_all_variables = false;
+    request_variable_values(m_variables.begin(), m_variables.end());
+}
+
+void aseba_node::request_variable_values(variable_iterator first, variable_iterator last) {
+    constexpr unsigned max_words = ASEBA_MAX_EVENT_ARG_COUNT - 2;
     std::vector<std::shared_ptr<Aseba::Message>> messages;
-    messages.reserve(3);
-
-    {
-        if(!m_resend_all_variables && m_description.protocolVersion >= 100) {//was on protocole 7, but for an unknown reason, this make Thymio be unresponsive
-            messages.emplace_back(std::make_shared<Aseba::GetChangedVariables>(native_id()));
-        } else {
-            uint16_t start = 0;
-            uint16_t size = 0;
-            for(const auto& var : m_variables) {
-                if(size + var.size > ASEBA_MAX_EVENT_ARG_COUNT - 2) {  // cut at variable boundaries
-                    messages.emplace_back(std::make_shared<Aseba::GetVariables>(native_id(), start, size));
-                    start += size;
-                    size = 0;
-                }
-                size += var.size;
-            }
-            if(size > 0)
-                messages.emplace_back(std::make_shared<Aseba::GetVariables>(native_id(), start, size));
-            m_resend_all_variables = false;
+    while(first != last) {
+        unsigned start = first->start;
+        unsigned size = first->size;
+        ++first;
+        // Keep adjacent small variables together and split only arrays that exceed one read.
+        while(first != last && first->start == start + size && size + first->size <= max_words) {
+            size += first->size;
+            ++first;
+        }
+        while(size > 0) {
+            const auto words = std::min(size, max_words);
+            messages.push_back(std::make_shared<Aseba::GetVariables>(native_id(), start, words));
+            start += words;
+            size -= words;
         }
     }
     write_messages(std::move(messages));
@@ -718,9 +724,11 @@ void aseba_node::reset_known_variables(const Aseba::VariablesMap& variables) {
 
     m_variables.clear();
     for(const auto& var : variables) {
-        const auto name = Aseba::WStringToUTF8(var.first);
         const auto start = var.second.first;
-        const auto size = var.second.second;
+        if(start >= m_description.variablesSize)
+            continue;
+        const auto size = std::min(var.second.second, m_description.variablesSize - start);
+        const auto name = Aseba::WStringToUTF8(var.first);
         auto insert_point =
             std::lower_bound(m_variables.begin(), m_variables.end(), start,
                              [](const aseba_vm_variable& v, unsigned start) { return v.start < start; });

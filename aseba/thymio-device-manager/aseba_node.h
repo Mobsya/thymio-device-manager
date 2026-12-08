@@ -258,6 +258,9 @@ private:
             : name(name), start(start), size(size) {}
     };
     std::vector<aseba_vm_variable> m_variables;
+    using variable_iterator = std::vector<aseba_vm_variable>::const_iterator;
+    void request_variable_values(variable_iterator first, variable_iterator last);
+
     boost::asio::steady_timer m_variables_timer;
     boost::asio::steady_timer m_status_timer;
     variables_watch_signal_t m_variables_changed_signal;
