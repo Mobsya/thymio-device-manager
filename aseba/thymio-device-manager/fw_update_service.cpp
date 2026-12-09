@@ -1,167 +1,162 @@
-﻿#include "fw_update_service.h"
-#define BOOST_PREDEF_DETAIL_ENDIAN_COMPAT_H
-#include <belle/belle.hh>
+#include "fw_update_service.h"
+#include "log.h"
+#include <boost/asio/post.hpp>
+#include <boost/beast/core/string.hpp>
+#include <charconv>
 #include <pugixml.hpp>
-#include <range/v3/algorithm/transform.hpp>
-#include <range/v3/span.hpp>
-
-namespace belle = OB::Belle;
+#include <string_view>
 
 namespace mobsya {
+namespace {
+namespace asio = boost::asio;
+constexpr auto manifest = "/update/Thymio2-firmware-meta.xml";
 
-static constexpr const auto UPDATE_SERVER = "www.thymio.org";
-static constexpr const auto THYMIO2_CHECK_PATH = "/update/Thymio2-firmware-meta.xml";
-
-firmware_update_service::firmware_update_service(boost::asio::execution_context& ctx)
-    : boost::asio::detail::service_base<firmware_update_service>(static_cast<boost::asio::io_context&>(ctx))
-    , m_ctx(ctx)
-    , m_http_client(std::make_unique<belle::Client>(UPDATE_SERVER, 443, true)) {
-
-    start();
+bool uses_thymio2_firmware(const aseba_node& node) {
+    return node.type() == aseba_node::node_type::Thymio2 || node.type() == aseba_node::node_type::Thymio2Wireless;
 }
 
-firmware_update_service::~firmware_update_service() {}
+std::string image_target(std::string_view url, const firmware_server& server) {
+    // Only send origin-form request targets to our configured HTTPS server.
+    if(url.substr(0, 8) == "https://") {
+        url.remove_prefix(8);
+        auto slash = url.find('/');
+        if(slash == url.npos) return {};
+        auto authority = url.substr(0, slash);
+        auto with_port = server.host + ":" + server.port;
+        if(!boost::beast::iequals(authority, with_port) &&
+           !(server.port == "443" && boost::beast::iequals(authority, server.host))) return {};
+        url.remove_prefix(slash);
+    }
+    if(url.empty() || url.front() != '/' || url.substr(0, 2) == "//") return {};
+    for(unsigned char c : url)
+        if(c <= 0x20 || c >= 0x7f || c == '#' || c == '\\') return {};
+    return std::string(url);
+}
+}  // namespace
 
-void firmware_update_service::start() {
-    start_node_monitoring(boost::asio::use_service<aseba_node_registery>(m_ctx));
+firmware_update_service::firmware_update_service(asio::execution_context& ctx, firmware_server server,
+                                                 std::unique_ptr<asio::ssl::context> tls)
+    : service_base(static_cast<asio::io_context&>(ctx)), m_io(get_io_context()),
+      m_server(std::move(server)), m_tls(std::move(tls)) {
+    start_node_monitoring(asio::use_service<aseba_node_registery>(ctx));
 }
 
-void firmware_update_service::node_changed(std::shared_ptr<aseba_node> node, const aseba_node_registery::node_id&,
-                                           aseba_node::status status) {
-    if(!node || status != aseba_node::status::available)
-        return;
-    auto type = node->type();
-    if(type == aseba_node::node_type::Thymio2Wireless)
-        type = aseba_node::node_type::Thymio2;
-    auto it = m_versions.find(type);
-    if(it != m_versions.end()) {
-        update_nodes_versions(type);
+void firmware_update_service::node_changed(std::shared_ptr<aseba_node> node, const node_id&, aseba_node::status status) {
+    if(!node || status != aseba_node::status::available || !uses_thymio2_firmware(*node)) return;
+    if(m_version) notify_versions();
+    else fetch();
+}
+
+void firmware_update_service::notify_versions() {
+    for(const auto& entry : asio::use_service<aseba_node_registery>(m_io).nodes()) {
+        auto node = entry.second.lock();
+        if(node && uses_thymio2_firmware(*node) && node->firwmware_version() != m_version)
+            asio::post(m_io, [node, version = m_version] { node->set_available_firmware_version(version); });
+    }
+}
+
+void firmware_update_service::async_firmware_data(completion handler) {
+    if(m_image || m_stopped) {
+        asio::post(m_io, [this, cb = std::move(handler)] {
+            if(m_stopped) cb(asio::error::operation_aborted, {});
+            else cb({}, m_image);
+        });
         return;
     }
-
-    download_firmare_info(type);
+    m_waiting.push_back(std::move(handler));
+    fetch();
 }
 
-void firmware_update_service::download_firmare_info(mobsya::aseba_node::node_type type) {
-    if(type == aseba_node::node_type::Thymio2) {
-        download_thymio_2_firmware();
-        return;
+void firmware_update_service::fetch() {
+    if(m_cancel || m_parsing || m_stopped) return;
+    const bool metadata = m_image_target.empty();
+    const std::string target = metadata ? manifest : m_image_target;
+    try {
+        if(!m_tls) {
+            auto tls = std::make_unique<asio::ssl::context>(asio::ssl::context::tls_client);
+            configure_firmware_trust(*tls);
+            m_tls = std::move(tls);
+        }
+        m_cancel = async_firmware_get(m_io, *m_tls, m_server, target, metadata ? 64 * 1024 : 4 * 1024 * 1024,
+            [this, metadata, target](boost::system::error_code ec, std::string body) {
+                m_cancel = {};
+                if(ec) {
+                    mLogWarn("Firmware download {} failed: {}", target, ec.message());
+                    complete(ec);
+                } else if(metadata) {
+                    manifest_received(std::move(body));
+                } else {
+                    parse_image(std::move(body));
+                }
+            });
+    } catch(const boost::system::system_error& e) {
+        mLogWarn("Firmware HTTPS setup failed: {}", e.what());
+        complete(e.code());
     }
 }
 
-void firmware_update_service::download_thymio_2_firmware() {
-    m_http_client->on_http_error([](auto& ctx) { mLogWarn("Http error", ctx.ec.message()); });
-    if(m_downloading.find(aseba_node::node_type::Thymio2) != m_downloading.end())
+void firmware_update_service::manifest_received(std::string body) {
+    pugi::xml_document doc;
+    auto result = doc.load_buffer(body.data(), body.size());
+    auto node = doc.document_element();
+    std::string_view version = node.attribute("version").as_string();
+    int number = 0;
+    auto parsed = std::from_chars(version.data(), version.data() + version.size(), number);
+    auto target = image_target(node.attribute("url").as_string(), m_server);
+    if(!result || std::string_view(node.name()) != "firmware" || parsed.ec != std::errc{} ||
+       parsed.ptr != version.data() + version.size() || number <= 0 || target.empty()) {
+        mLogWarn("Invalid firmware manifest from {}", m_server.host);
+        complete(make_error_code(boost::system::errc::invalid_argument));
         return;
-    m_downloading.insert(aseba_node::node_type::Thymio2);
+    }
+    m_image_target = std::move(target);
+    m_version = number;
+    notify_versions();
+    if(!m_waiting.empty()) fetch();
+}
 
-    mLogInfo("Downloading https://{}{}", UPDATE_SERVER, THYMIO2_CHECK_PATH);
-    m_http_client->on_http(THYMIO2_CHECK_PATH, [this](auto& ctx) {
-        m_downloading.erase(aseba_node::node_type::Thymio2);
-
-        if(ctx.res.result() != belle::Status::ok) {
-            mLogWarn("Http request failed: https://{}{}", UPDATE_SERVER, THYMIO2_CHECK_PATH);
-            return;
-        }
-        pugi::xml_document doc;
-        pugi::xml_parse_result result = doc.load_string(ctx.res.body().c_str());
-        if(result.status != pugi::xml_parse_status::status_ok) {
-            mLogError("The firmware update manifest might be corrupted");
-            return;
-        }
-        auto node = doc.child("firmware");
-        if(node) {
-            auto v = node.attribute("version").as_int(0);
-            if(v != 0) {
-                m_versions[aseba_node::node_type::Thymio2] = v;
-                auto str = node.attribute("url").as_string();
-                m_urls[aseba_node::node_type::Thymio2] = str;
-
-                update_nodes_versions(aseba_node::node_type::Thymio2);
-                mLogInfo("Last firmware available for Thymio 2: {}", v);
+void firmware_update_service::parse_image(std::string body) {
+    if(!m_parser) m_parser = std::make_unique<asio::thread_pool>(1);
+    m_parsing = true;
+    // Parse before handing the robot to the flasher. Keep the daemon responsive.
+    asio::post(*m_parser, [this, body = std::move(body), work = asio::make_work_guard(m_io)]() mutable {
+        auto pages = details::extract_pages_from_hex(std::move(body));
+        image data;
+        if(pages && !pages->empty())
+            data = std::make_shared<thymio2_firmware_data>(std::make_move_iterator(pages->begin()),
+                                                           std::make_move_iterator(pages->end()));
+        asio::post(m_io, [this, data = std::move(data)] {
+            m_parsing = false;
+            if(m_stopped) return;
+            if(!data) {
+                mLogWarn("Invalid firmware image from {}", m_server.host);
+                complete(make_error_code(boost::system::errc::invalid_argument));
+                return;
             }
-        }
+            m_image = data;
+            complete({});
+        });
     });
-    m_http_client->connect();
 }
 
-void firmware_update_service::update_nodes_versions(mobsya::aseba_node::node_type type) {
-    auto it = m_versions.find(type);
-    if(it == m_versions.end())
-        return;
-
-    auto& registery = boost::asio::use_service<aseba_node_registery>(m_ctx);
-    auto nodes = registery.nodes();
-    for(auto ptr : nodes) {
-        if(auto n = ptr.second.lock()) {
-            auto node_type = n->type();
-            if(node_type == aseba_node::node_type::Thymio2Wireless)
-                node_type = aseba_node::node_type::Thymio2;
-            if(type != node_type)
-                continue;
-            if(n->firwmware_version() != it->second)
-                boost::asio::post(static_cast<boost::asio::io_context&>(m_ctx).get_executor(),
-                                  [n, v = it->second] { n->set_available_firmware_version(v); });
-        }
-    }
-    auto pit = m_waiting.find(type);
-    if(pit != m_waiting.end() && pit->second.size() > 0)
-        download_firmare_data(type);
+void firmware_update_service::complete(boost::system::error_code ec) {
+    auto waiting = std::exchange(m_waiting, {});
+    for(auto& cb : waiting) cb(ec, m_image);
 }
 
-boost::unique_future<ranges::span<std::byte>>
-firmware_update_service::firmware_data(mobsya::aseba_node::node_type type) {
-    auto p = boost::promise<ranges::span<std::byte>>();
-
-    if(type == aseba_node::node_type::Thymio2Wireless)
-        type = aseba_node::node_type::Thymio2;
-
-    auto it = m_firmwares_data.find(type);
-    if(it != m_firmwares_data.end()) {
-        p.set_value(it->second);
-        return p.get_future();
-    }
-
-    auto url_it = m_urls.find(type);
-    if(url_it == m_urls.end()) {
-        download_firmare_info(type);
-        return p.get_future();
-    }
-
-    auto f = p.get_future();
-
-    m_waiting[type].emplace_back(std::move(p));
-
-    if(m_waiting[type].size() == 1)
-        download_firmare_data(type);
-
-    return f;
+void firmware_update_service::stop() {
+    m_stopped = true;
+    disconnect();
+    if(auto cancel = std::exchange(m_cancel, {})) cancel();
+    complete(asio::error::operation_aborted);
 }
 
-void firmware_update_service::download_firmare_data(mobsya::aseba_node::node_type type) {
-    auto url_it = m_urls.find(type);
-    if(url_it == m_urls.end()) {
-        return;
-    }
-
-    auto cb = [type, this, url = url_it->second](auto& ctx) {
-        mLogInfo("{} : {}", url, ctx.res.result());
-        if(ctx.res.result() == belle::Status::ok) {
-            std::vector<std::byte> v;
-            v.reserve(ctx.res.body().size());
-            ranges::transform(ctx.res.body(), ranges::back_inserter(v), [](char b) { return std::byte(b); });
-            m_firmwares_data.emplace(type, v);
-
-            // Notify clients
-            for(auto&& p : m_waiting[type]) {
-                p.set_value(m_firmwares_data[type]);
-            }
-            m_waiting.clear();
-        }
-    };
-
-    m_http_client->on_http(url_it->second, std::move(cb));
-    m_http_client->connect();
-}  // namespace mobsya
-
+void firmware_update_service::shutdown() {
+    // The execution context is destroying queued handlers. Do not start endpoint work here.
+    m_stopped = true;
+    disconnect();
+    m_waiting.clear();
+    m_cancel = {};
+    if(m_parser) m_parser->join();
+}
 }  // namespace mobsya

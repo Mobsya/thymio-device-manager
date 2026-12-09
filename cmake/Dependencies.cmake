@@ -31,11 +31,6 @@ target_include_directories(range-v3 BEFORE INTERFACE "${CMAKE_BINARY_DIR}/genera
 add_library(Boost::asio INTERFACE IMPORTED)
 set_property(TARGET Boost::asio PROPERTY INTERFACE_LINK_LIBRARIES Boost::headers Boost::regex Threads::Threads)
 
-tdm_file(belle belle_header)
-file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/generated/belle")
-configure_file("${belle_header}" "${CMAKE_BINARY_DIR}/generated/belle/belle.hh" COPYONLY)
-tdm_headers(belle "${CMAKE_BINARY_DIR}/generated")
-
 add_library(pugixml STATIC "${pugixml_SOURCE_DIR}/src/pugixml.cpp")
 target_include_directories(pugixml BEFORE PUBLIC "${pugixml_SOURCE_DIR}/src")
 add_library(flatbuffers STATIC

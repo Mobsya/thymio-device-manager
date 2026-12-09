@@ -34,6 +34,8 @@ add_library(thymio-device-manager-lib STATIC
     thymio2_fwupgrade.cpp
     thymio2_fwupgrade_impl.cpp
     fw_update_service.h
+    firmware_https.cpp
+    firmware_trust.cpp
     fw_update_service.cpp
     wireless_configurator_service.h
     wireless_configurator_service.cpp
@@ -78,8 +80,6 @@ else()
     target_link_libraries(thymio-device-manager-lib PUBLIC tdm_libusb)
 endif()
 
-target_link_libraries(thymio-device-manager-lib PUBLIC belle)
-
 target_compile_definitions(thymio-device-manager-lib PUBLIC
     -DSPDLOG_FMT_EXTERNAL
     -DBOOST_ALLOW_DEPRECATED_HEADERS
@@ -106,8 +106,9 @@ target_link_libraries(thymio-device-manager-lib PUBLIC
 
 if(APPLE)
     find_library(CoreFoundation CoreFoundation)
+    find_library(Security Security REQUIRED)
     find_library(IOKit IOKit)
-    target_link_libraries(thymio-device-manager-lib PUBLIC ${CoreFoundation} ${IOKit})
+    target_link_libraries(thymio-device-manager-lib PUBLIC ${CoreFoundation} ${IOKit} ${Security})
 endif()
 
 if(WIN32)

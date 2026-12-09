@@ -79,13 +79,6 @@
       "sha256": "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03",
       "kind": "archive"
     },
-    "belle": {
-      "url": "https://raw.githubusercontent.com/Mobsya/aseba/743251f62feeec1bffdbe93df2c5cb6749d39756/third_party/belle/include/belle/belle.hh",
-      "revision": "743251f62feeec1bffdbe93df2c5cb6749d39756",
-      "file": "belle-belle.hh",
-      "sha256": "1fb898ceaf44bb7a98737cbf3e68c6c0c06a7e9c5d4b7c13d8302a8aa5970dbe",
-      "kind": "file"
-    },
     "catch2": {
       "url": "https://raw.githubusercontent.com/Mobsya/aseba/743251f62feeec1bffdbe93df2c5cb6749d39756/third_party/catch2/include/catch2/catch.hpp",
       "revision": "743251f62feeec1bffdbe93df2c5cb6749d39756",

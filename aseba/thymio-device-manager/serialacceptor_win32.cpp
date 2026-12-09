@@ -188,9 +188,7 @@ void serial_acceptor_service::handle_request_by_active_enumeration() {
         auto& req = m_requests.front();
         mLogTrace("device : {:#06X}-{:#06X} on {}", id.vendor_id, id.product_id, port_name);
         boost::system::error_code ec;
-        req.d.m_device_id = id;
-        req.d.m_device_name = device_name;
-        req.d.m_port_name = port_name;
+        req.d.set_device_info(id, device_name, port_name);
         req.d.open(ec);
         if(!ec) {
             m_connected_devices.push_back(port_name);

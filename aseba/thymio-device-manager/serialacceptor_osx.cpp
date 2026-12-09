@@ -187,9 +187,7 @@ void serial_acceptor_service::handle_request_by_active_enumeration() {
 
         mLogTrace("device : {:#06X}-{:#06X} on {}", id.vendor_id, id.product_id, path);
         boost::system::error_code ec;
-        req.d.m_port_name = path;
-        req.d.m_device_id = id;
-        req.d.m_device_name = name;
+        req.d.set_device_info(id, name, path);
         req.d.open(ec);
         if(!ec) {
             auto handler = std::move(req.handler);

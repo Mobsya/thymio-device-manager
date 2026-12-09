@@ -272,6 +272,9 @@ private:
 
     node_id m_uuid;
 
+    bool m_firmware_download_pending = false;
+    boost::signals2::scoped_connection m_unplugged;
+    bool m_device_disconnected = false;
     bool m_upgrading_firmware = false;
     bool m_first_ping = true;
     bool m_rebooting = false;

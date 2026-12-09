@@ -80,9 +80,7 @@ bool serial_acceptor_service::handle_request(udev_device* dev, request& r) {
 
     m_known_devices.push_back(n);
 
-    r.d.m_device_name = s;
-    r.d.m_port_name = n;
-    r.d.m_device_id = id;
+    r.d.set_device_info(id, s, n);
 
     m_connected_devices.push_back(n);
 

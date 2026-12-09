@@ -1,4 +1,5 @@
 #include "aseba_endpoint.h"
+#include <thread>
 #include <aseba/common/utils/utils.h>
 #include "aseba_property.h"
 #include "fw_update_service.h"
@@ -33,6 +34,7 @@ void aseba_endpoint::destroy() {
 }
 
 void aseba_endpoint::close() {
+    m_device_disconnected = true;
     m_endpoint.close();
 }
 void aseba_endpoint::stop() {
@@ -68,6 +70,23 @@ void aseba_endpoint::start() {
 
     auto& registery = boost::asio::use_service<aseba_node_registery>(m_io_context);
     registery.register_endpoint(shared_from_this());
+
+    if(is_usb()) {
+        // An OS handle can remain open after unplug. Match the discovery backend's removal event too.
+        std::weak_ptr<aseba_endpoint> weak = shared_from_this();
+#ifdef MOBSYA_TDM_ENABLE_USB
+        auto key = libusb_get_device(usb().native_handle());
+        auto& acceptor = boost::asio::use_service<usb_acceptor_service>(m_io_context);
+#else
+        auto key = serial().device_path();
+        auto& acceptor = boost::asio::use_service<serial_acceptor_service>(m_io_context);
+#endif
+        m_unplugged = acceptor.device_unplugged.connect([weak, key](auto removed) {
+            if(removed == key) {
+                if(auto endpoint = weak.lock()) endpoint->m_device_disconnected = true;
+            }
+        });
+    }
 
 
     // A newly connected thymio may not be ready yet
@@ -170,6 +189,7 @@ void aseba_endpoint::read_aseba_message() {
 
 void aseba_endpoint::handle_read(boost::system::error_code ec, std::shared_ptr<Aseba::Message> msg) {
     if(ec || !msg) {
+        if(ec) m_device_disconnected = true;
         if(!ec && !msg && !m_upgrading_firmware)
             read_aseba_message();
 
@@ -314,67 +334,74 @@ bool aseba_endpoint::upgrade_firmware(
     uint16_t id, std::function<void(boost::system::error_code ec, double progress, bool complete)> cb,
     firmware_update_options options) {
 
-    if(is_wireless())
+    if(!is_usb() || m_device_disconnected || m_firmware_download_pending || m_upgrading_firmware)
         return false;
 
-    m_upgrading_firmware = true;
-
-    auto firmware =
-        boost::asio::use_service<firmware_update_service>(m_io_context).firmware_data(aseba_node::node_type::Thymio2);
-    firmware.then([id, ptr = shared_from_this(), cb, options](auto f) {
-        // if the firmware if empty let it fail as a special case of invalid data
-        auto firmware = f.get();
-        variant_ns::visit(
-            overloaded{
-                [](variant_ns::monostate&) {},
+    auto requested_node = find_node(id);
+    if(id && (!requested_node || requested_node->get_status() != aseba_node::status::available))
+        return false;
+    m_firmware_download_pending = true;
+    if(requested_node) requested_node->set_status(aseba_node::status::upgrading);
+    std::weak_ptr<aseba_endpoint> weak = shared_from_this();
+    auto& service = boost::asio::use_service<firmware_update_service>(m_io_context);
+    service.async_firmware_data([weak, requested_node, id, cb = std::move(cb), options](auto ec, firmware_update_service::image image) {
+        auto ptr = weak.lock();
+        if(!ptr) {
+            cb(boost::asio::error::not_connected, 0, false);
+            return;
+        }
+        ptr->m_firmware_download_pending = false;
 #ifdef MOBSYA_TDM_ENABLE_USB
-                [&ptr, id, &firmware, &cb, options](usb_device&) {
+        const bool open = ptr->usb().is_open();
+#else
+        const bool open = ptr->serial().is_open();
+#endif
+        // id zero is the bootloader recovery flow, which has no registered node.
+        const bool connected = open && !ptr->m_device_disconnected &&
+            (!id || (ptr->find_node(id) == requested_node && requested_node->get_status() == aseba_node::status::upgrading));
+        if(ec || !connected) {
+            if(requested_node && requested_node->get_status() == aseba_node::status::upgrading) {
+                if(connected) requested_node->set_status(aseba_node::status::available);
+                else requested_node->disconnect();
+            }
+            cb(ec ? ec : boost::system::error_code(boost::asio::error::not_connected), 0, false);
+            return;
+        }
+
+        auto progress = [ptr, cb](boost::system::error_code err, double value, bool complete) {
+            boost::asio::post(ptr->m_strand, [ptr, cb, err, value, complete] {
+                cb(err, value, complete);
+                if(err || complete) {
+                    ptr->device()->free_endpoint();
+#ifdef MOBSYA_TDM_ENABLE_USB
                     boost::asio::use_service<usb_acceptor_service>(ptr->m_io_context).pause(false);
-                    mobsya::upgrade_thymio2_endpoint(
-                        ptr->usb().native_handle(), firmware, id,
-                        [ptr, cb](boost::system::error_code err, double progress, bool complete) {
-                            // Make sure we are running in our executor
-                            boost::asio::post(ptr->m_strand, [cb, ptr, err, progress, complete]() {
-                                cb(err, progress, complete);
-                                // mark the associated device path as unconnected and start accepting devices
-                                if(err || complete) {
-                                    ptr->device()->free_endpoint();
-                                    boost::asio::use_service<usb_acceptor_service>(ptr->m_io_context).pause(false);
-                                }
-                            });
-                        },
-                        options);
-                },
+#else
+                    boost::asio::use_service<serial_acceptor_service>(ptr->m_io_context).pause(false);
 #endif
-#ifdef MOBSYA_TDM_ENABLE_SERIAL
-                [&ptr, id, &firmware, &cb, options](usb_serial_port& serial) {
-                    // Ignore new device during the update
-                    boost::asio::use_service<serial_acceptor_service>(ptr->m_io_context).pause(true);
-                    boost::system::error_code ec;
-                    serial.close(ec);
-                    mobsya::upgrade_thymio2_endpoint(
-                        serial.device_path(), firmware, id,
-                        [ptr, cb](boost::system::error_code err, double progress, bool complete) {
-                            // Make sure we are running in our executor
-                            boost::asio::post(ptr->m_strand, [cb, ptr, err, progress, complete]() {
-                                cb(err, progress, complete);
-                                // mark the associated device path as unconnected and start accepting devices again
-                                if(err || complete) {
-                                    ptr->device()->free_endpoint();
-                                    boost::asio::use_service<serial_acceptor_service>(ptr->m_io_context).pause(false);
-                                }
-                            });
-                        },
-                        options);
-                },
+                }
+            });
+        };
+        ptr->m_upgrading_firmware = true;
+#ifdef MOBSYA_TDM_ENABLE_USB
+        boost::asio::use_service<usb_acceptor_service>(ptr->m_io_context).pause(false);
+        auto device = ptr->usb().native_handle();
+        std::thread([device, image, id, progress, options] {
+            details::upgrade_thymio2_usb_endpoint(device, *image, id, progress, options);
+        }).detach();
+#else
+        boost::asio::use_service<serial_acceptor_service>(ptr->m_io_context).pause(true);
+        auto path = ptr->serial().device_path();
+        boost::system::error_code close_error;
+        ptr->serial().close(close_error);
+        if(close_error) {
+            progress(close_error, 0, false);
+            return;
+        }
+        std::thread([path, image, id, progress, options] {
+            details::upgrade_thymio2_serial_endpoint(path, *image, id, progress, options);
+        }).detach();
 #endif
-                // can never happen
-                [](tcp_socket&) {}},
-
-            ptr->m_endpoint.ep());
     });
-
-
     return true;
 }
 

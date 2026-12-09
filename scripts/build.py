@@ -134,7 +134,7 @@ def collect_licenses(destination):
                     if len(parts) == 2 and parts[-1].lower() in ['license', 'license.txt', 'license.md', 'license.rst', 'license_1_0.txt', 'copying', 'license.md.in'] and member.isfile():
                         stream = source.extractfile(member)
                         (destination / (name + '-' + parts[-1])).write_bytes(stream.read())
-        elif name in ['belle', 'bonjour_header', 'catch2_license']:
+        elif name in ['bonjour_header', 'catch2_license']:
             shutil.copy2(archive, destination / (name + '.txt'))
 
 

@@ -48,16 +48,4 @@ namespace details {
 
 }  // namespace details
 
-#ifdef MOBSYA_TDM_ENABLE_SERIAL
-void upgrade_thymio2_endpoint(std::string path, ranges::span<std::byte> firmware, uint16_t id,
-                              firmware_upgrade_callback cb,
-                              firmware_update_options options = firmware_update_options::no_option);
-#endif
-
-#ifdef MOBSYA_TDM_ENABLE_USB
-void upgrade_thymio2_endpoint(libusb_device_handle* d, ranges::span<std::byte> firmware, uint16_t id,
-                              firmware_upgrade_callback cb,
-                              firmware_update_options options = firmware_update_options::no_option);
-#endif
-
 }  // namespace mobsya

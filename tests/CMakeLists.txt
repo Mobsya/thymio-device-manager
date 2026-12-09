@@ -25,3 +25,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_test(NAME usb-init-failure COMMAND tst_usb_context)
   set_tests_properties(usb-init-failure PROPERTIES TIMEOUT 10)
 endif()
+
+add_executable(firmware-probe firmware_probe.cpp)
+target_link_libraries(firmware-probe PRIVATE thymio-device-manager-lib)
+add_test(NAME firmware-https COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/firmware_https.py"
+  "$<TARGET_FILE:firmware-probe>" "$<TARGET_FILE:protocol-probe>" "${TDM_DEPS_PREFIX}/bin/openssl${CMAKE_EXECUTABLE_SUFFIX}")
+set_tests_properties(firmware-https PROPERTIES TIMEOUT 120)

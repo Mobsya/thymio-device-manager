@@ -134,13 +134,14 @@ int start(const options& opts) {
     sig.add(SIGINT);
     sig.add(SIGTERM);
     sig.add(SIGABRT);
-    sig.async_wait([&token_file](boost::system::error_code, int sig) {
+    sig.async_wait([&token_file, &ctx](boost::system::error_code, int sig) {
         mLogWarn("Exiting with signal {}", sig);
         boost::system::error_code ec;
         boost::filesystem::remove(token_file, ec);
         if(ec) {
             mLogWarn("{}", ec.message());
         }
+        boost::asio::use_service<mobsya::firmware_update_service>(ctx).stop();
         std::exit(0);
     });
 

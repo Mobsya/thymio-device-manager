@@ -8,6 +8,12 @@ namespace mobsya {
 class usb_serial_port : public boost::asio::serial_port {
 public:
     using boost::asio::serial_port::serial_port;
+    void set_device_info(usb_device_identifier id, std::string name, std::string path) {
+        m_device_id = id;
+        m_device_name = std::move(name);
+        m_port_name = std::move(path);
+    }
+
     usb_device_identifier usb_device_id() const {
         return m_device_id;
     }
@@ -71,8 +77,7 @@ public:
     }
 
 private:
-    friend class serial_acceptor_service;
-    usb_device_identifier m_device_id;
+    usb_device_identifier m_device_id{};
     std::string m_device_name;
     std::string m_port_name;
 };

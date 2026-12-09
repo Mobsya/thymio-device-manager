@@ -25,7 +25,9 @@ void verify(const std::vector<uint8_t>& bytes, fb::AnyMessage type) {
 
 int main(int argc, char** argv) {
     try {
-        if (argc != 2) throw std::runtime_error("Usage: protocol-probe tcp|websocket");
+        if (argc != 2 && argc != 3) throw std::runtime_error("Usage: protocol-probe tcp|websocket [port]");
+        bool websocket = std::string(argv[1]) == "websocket";
+        auto port = static_cast<unsigned short>(argc == 3 ? std::stoi(argv[2]) : (websocket ? 8597 : 8596));
         asio::io_context ctx;
         flatbuffers::FlatBufferBuilder builder;
         auto handshake = fb::CreateConnectionHandshake(builder);
@@ -33,7 +35,7 @@ int main(int argc, char** argv) {
         fb::FinishMessageBuffer(builder, message);
         if (std::string(argv[1]) == "tcp") {
             tcp::socket socket(ctx);
-            socket.connect({asio::ip::make_address("127.0.0.1"), 8596});
+            socket.connect({asio::ip::make_address("127.0.0.1"), port});
             uint32_t length = static_cast<uint32_t>(builder.GetSize());
             asio::write(socket, std::vector<asio::const_buffer>{asio::buffer(&length, 4), asio::buffer(builder.GetBufferPointer(), builder.GetSize())});
             for (auto type : {fb::AnyMessage::ConnectionHandshake, fb::AnyMessage::NodesChanged}) {
@@ -45,8 +47,8 @@ int main(int argc, char** argv) {
             }
         } else {
             boost::beast::websocket::stream<tcp::socket> socket(ctx);
-            socket.next_layer().connect({asio::ip::make_address("127.0.0.1"), 8597});
-            socket.handshake("127.0.0.1:8597", "/");
+            socket.next_layer().connect({asio::ip::make_address("127.0.0.1"), port});
+            socket.handshake("127.0.0.1:" + std::to_string(port), "/");
             socket.binary(true);
             socket.write(asio::buffer(builder.GetBufferPointer(), builder.GetSize()));
             for (auto type : {fb::AnyMessage::ConnectionHandshake, fb::AnyMessage::NodesChanged}) {
