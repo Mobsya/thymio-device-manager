@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the actual daemon without a robot. Avahi/Bonjour must be running."""
+"""Exercise direct TCP and WebSocket connections without a robot."""
 import os
 from pathlib import Path
 import signal

@@ -1,6 +1,8 @@
 #include <aseba/flatbuffers/fb_message_ptr.h>
 #include <aseba/thymio-device-manager/tdm.h>
 #include <boost/asio.hpp>
+#include <boost/uuid/uuid.hpp>
+#include <boost/uuid/uuid_io.hpp>
 #include <boost/beast/core/flat_buffer.hpp>
 #include <boost/beast/websocket.hpp>
 #include <filesystem>
@@ -21,13 +23,13 @@ using boost::system::error_code;
 using mobsya::fb_message_ptr;
 constexpr auto limit = mobsya::tdm::maxAppEndPointMessageSize;
 
-void connect(tcp::socket& socket, unsigned short port) {
-    socket.connect({asio::ip::make_address("127.0.0.1"), port});
+void connect(tcp::socket& socket, unsigned short port, const std::string& host) {
+    socket.connect({asio::ip::make_address(host), port});
 }
 
-void connect(ws_stream& socket, unsigned short port) {
-    connect(socket.next_layer(), port);
-    socket.handshake("127.0.0.1:" + std::to_string(port), "/");
+void connect(ws_stream& socket, unsigned short port, const std::string& host) {
+    connect(socket.next_layer(), port, host);
+    socket.handshake((host.find(':') == std::string::npos ? host : "[" + host + "]") + ":" + std::to_string(port), "/");
     socket.binary(true);
 }
 
@@ -91,7 +93,7 @@ void check_legacy_values(const std::filesystem::path& dir) {
 }
 
 template<class Stream>
-void handshake(Stream& socket, const bytes& request) {
+void handshake(Stream& socket, const bytes& request, bool discovery = false) {
     send_frame(socket, request);
     for(auto type : {fb::AnyMessage::ConnectionHandshake, fb::AnyMessage::NodesChanged}) {
         error_code ec;
@@ -100,14 +102,21 @@ void handshake(Stream& socket, const bytes& request) {
         if(!message || message.message_type() != type) throw std::runtime_error("Unexpected handshake response");
         if(type == fb::AnyMessage::ConnectionHandshake) {
             auto hs = message.as<fb::ConnectionHandshake>();
-            if(hs->protocolVersion() != 1 || !hs->localhostPeer() || hs->maxMessageSize() != limit)
+            if(hs->protocolVersion() != 1 || (!discovery && !hs->localhostPeer()) || hs->maxMessageSize() != limit)
                 throw std::runtime_error("Incompatible handshake");
+            if (discovery) {
+                boost::uuids::uuid uuid{};
+                const auto* id = hs->uuid() ? hs->uuid()->id() : nullptr;
+                if (!id || id->size() != uuid.size()) throw std::runtime_error("Missing manager UUID");
+                std::copy(id->begin(), id->end(), uuid.begin());
+                std::cout << uuid << ' ' << hs->ws_port() << '\n';
+            }
         }
     }
 }
 
 template<class Stream>
-void probe(unsigned short port, const std::filesystem::path& dir) {
+void probe(unsigned short port, const std::filesystem::path& dir, const std::string& host, bool discovery) {
     asio::io_context ctx;
     flatbuffers::FlatBufferBuilder builder;
     fb::FinishMessageBuffer(builder, fb::CreateMessage(builder, fb::AnyMessage::ConnectionHandshake,
@@ -119,8 +128,8 @@ void probe(unsigned short port, const std::filesystem::path& dir) {
     }
     auto check_session = [&](const bytes& frame) {
         Stream socket(ctx);
-        connect(socket, port);
-        handshake(socket, frame);
+        connect(socket, port, host);
+        handshake(socket, frame, discovery);
         if constexpr(std::is_same_v<Stream, ws_stream>)
             socket.close(websocket::close_code::normal);
     };
@@ -133,7 +142,7 @@ void probe(unsigned short port, const std::filesystem::path& dir) {
 
     auto expect_disconnect = [&](const bytes& frame, const char* description) {
         Stream socket(ctx);
-        connect(socket, port);
+        connect(socket, port, host);
         handshake(socket, request);
         send_frame(socket, frame);
         error_code ec;
@@ -162,12 +171,15 @@ void probe(unsigned short port, const std::filesystem::path& dir) {
 
 int main(int argc, char** argv) {
     try {
-        if(argc < 2 || argc > 4) throw std::runtime_error("Usage: protocol-probe tcp|websocket [port [fixture-dir]]");
+        bool discovery = argc == 5 && std::string(argv[3]) == "--discover";
+        if(argc < 2 || (argc > 4 && !discovery))
+            throw std::runtime_error("Usage: protocol-probe tcp|websocket [port [fixture-dir | --discover address]]");
         bool ws = std::string(argv[1]) == "websocket";
         auto port = static_cast<unsigned short>(argc >= 3 ? std::stoi(argv[2]) : (ws ? 8597 : 8596));
         std::filesystem::path dir = argc == 4 ? argv[3] : "";
-        if(ws) probe<ws_stream>(port, dir);
-        else probe<tcp::socket>(port, dir);
+        std::string host = discovery ? argv[4] : "127.0.0.1";
+        if(ws) probe<ws_stream>(port, dir, host, discovery);
+        else probe<tcp::socket>(port, dir, host, discovery);
         return 0;
     } catch(const std::exception& error) {
         std::cerr << error.what() << '\n';

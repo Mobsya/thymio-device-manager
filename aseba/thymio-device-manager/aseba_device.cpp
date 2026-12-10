@@ -32,8 +32,8 @@ void aseba_device::free_endpoint() {
     variant_ns::visit(
         overloaded{[](variant_ns::monostate&) {},
                    [this](tcp_socket&) {
-                       boost::asio::post(get_executor(), [this, &ctx = get_executor().context()] {
-                           boost::asio::use_service<aseba_tcp_acceptor>(ctx).free_endpoint(this);
+                       boost::asio::post(get_executor(), [&ctx = get_executor().context()] {
+                           boost::asio::use_service<aseba_tcp_acceptor>(ctx).prune_expired();
                        });
                    }
 #ifdef MOBSYA_TDM_ENABLE_SERIAL

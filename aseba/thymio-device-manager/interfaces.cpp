@@ -77,6 +77,11 @@ std::map<boost::asio::ip::address, boost::asio::ip::address> network_interfaces_
 
             ULONG MaskSize = addr->OnLinkPrefixLength;
             auto address = address_from_socket(sockaddr);
+            if (address.is_v6() && address.to_v6().is_link_local()) {
+                auto ipv6 = address.to_v6();
+                ipv6.scope_id(ptr->Ipv6IfIndex);
+                address = ipv6;
+            }
 
             if(address.is_v4()) {
                 auto netmask = v4netmask_from_prefix(MaskSize);

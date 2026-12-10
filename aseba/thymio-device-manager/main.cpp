@@ -35,7 +35,7 @@ struct options {
     bool allow_remote_connections = false;
 };
 
-void run_service(boost::asio::io_context& ctx, const options& opts) {
+void run_service(boost::asio::io_context& ctx, const options& opts, mobsya::service_discovery& discovery) {
 
     // Gather a list of local ips so that we can detect connections from
     // the same machine.
@@ -62,13 +62,12 @@ void run_service(boost::asio::io_context& ctx, const options& opts) {
 
     // Create a server for regular tcp connection
     mobsya::application_server<mobsya::tcp::socket> tcp_server(ctx, 8596);
-    node_registery.set_tcp_endpoint(tcp_server.endpoint());
-   
-    mobsya::aseba_tcp_acceptor aseba_tcp_acceptor(ctx);
+
+    auto& aseba_tcp_acceptor = boost::asio::use_service<mobsya::aseba_tcp_acceptor>(ctx);
 
     // Create a server for websocket
     mobsya::application_server<mobsya::websocket_t> websocket_server(ctx, 8597);
-	node_registery.set_ws_endpoint(websocket_server.endpoint());
+    node_registery.set_ws_endpoint(websocket_server.endpoint());
 
 #ifdef MOBSYA_TDM_ENABLE_USB
     std::optional<mobsya::usb_server> usb_server;
@@ -85,7 +84,6 @@ void run_service(boost::asio::io_context& ctx, const options& opts) {
     mobsya::serial_server serial_server(ctx, {mobsya::THYMIO2_DEVICE_ID, mobsya::THYMIO_WIRELESS_DEVICE_ID});
     serial_server.accept();
 #endif
-    aseba_tcp_acceptor.accept();
 
     websocket_server.allow_remote_connections(opts.allow_remote_connections);
     websocket_server.accept();
@@ -101,10 +99,10 @@ void run_service(boost::asio::io_context& ctx, const options& opts) {
     mLogInfo("Server Password: {}", token_manager.password());
 
 
-    // Enable Bonjour/Zeroconf
-    // Make sure this is done after the different servers are started and accept connections
-    // So that clients can connect to discovered services
-    node_registery.announce_on_zeroconf();
+    discovery.publish(node_registery.advertisement(tcp_server.endpoint()));
+    discovery.browse([&aseba_tcp_acceptor](mobsya::discovery_contact contact) {
+        aseba_tcp_acceptor.accept(std::move(contact));
+    });
 
     ctx.run();
 }
@@ -131,21 +129,23 @@ int start(const options& opts) {
     boost::filesystem::path token_file =
         boost::filesystem::unique_path(boost::filesystem::temp_directory_path() / "/mobsya-%%%%-%%%%-%%%%-%%%%");
 
+    auto discovery = mobsya::make_discovery(ctx);
     sig.add(SIGINT);
     sig.add(SIGTERM);
     sig.add(SIGABRT);
-    sig.async_wait([&token_file, &ctx](boost::system::error_code, int sig) {
+    sig.async_wait([&token_file, &ctx, &discovery](boost::system::error_code, int sig) {
         mLogWarn("Exiting with signal {}", sig);
         boost::system::error_code ec;
         boost::filesystem::remove(token_file, ec);
         if(ec) {
             mLogWarn("{}", ec.message());
         }
+        discovery->stop();
         boost::asio::use_service<mobsya::firmware_update_service>(ctx).stop();
         std::exit(0);
     });
 
-    run_service(ctx, opts);
+    run_service(ctx, opts, *discovery);
     return 0;
 }
 

@@ -32,13 +32,25 @@ def pe_info(path):
         raise RuntimeError('Unmapped PE address in ' + str(path))
 
     imports = []
-    rva = struct.unpack_from('<I', data, directory + 8)[0]
-    if rva:
+    num_directories = struct.unpack_from('<I', data, directory - 4)[0]
+    # IMAGE_IMPORT_DESCRIPTOR and IMAGE_DELAYLOAD_DESCRIPTOR use different layouts.
+    for index, entry_size, name_field in [(1, 20, 12), (13, 32, 4)]:
+        if index >= num_directories:
+            continue
+        rva = struct.unpack_from('<I', data, directory + index * 8)[0]
+        if not rva:
+            continue
         cursor = offset(rva)
-        while any(data[cursor:cursor + 20]):
-            name = offset(struct.unpack_from('<I', data, cursor + 12)[0])
+        while any(data[cursor:cursor + entry_size]):
+            name_rva = struct.unpack_from('<I', data, cursor + name_field)[0]
+            if index == 13 and not (struct.unpack_from('<I', data, cursor)[0] & 1):
+                # Older delay import descriptors store a VA instead of an RVA.
+                field, position = ('<Q', 24) if magic == 0x20b else ('<I', 28)
+                image_base = struct.unpack_from(field, data, optional + position)[0]
+                name_rva -= image_base
+            name = offset(name_rva)
             imports.append(data[name:data.index(b'\0', name)].decode('ascii').lower())
-            cursor += 20
+            cursor += entry_size
     return machine, imports
 
 
@@ -61,14 +73,21 @@ def check(stage):
                 raise RuntimeError('Binary exceeds macOS 11 baseline: ' + minimum)
     elif windows:
         system = Path(os.environ['SystemRoot']) / 'System32'
-        for image in [binary, *binary.parent.glob('*.dll')]:
+        bonjour_dlls = {'dnssd.dll', 'dnssd64.dll'}
+        if any(path.name.lower() in bonjour_dlls for path in stage.rglob('*')):
+            raise RuntimeError('Windows archive contains a legacy Bonjour DLL')
+        for image in stage.rglob('*'):
+            if image.suffix.lower() not in ('.dll', '.exe'):
+                continue
             machine, imports = pe_info(image)
             if machine != 0x8664:
                 raise RuntimeError('Expected x64 PE: ' + str(image))
             for name in imports:
+                if name in bonjour_dlls:
+                    raise RuntimeError(f'{image} depends on the legacy Bonjour DLL {name}')
                 if re.match(r'(vcruntime\d|msvcp\d|msvcr\d)', name):
                     raise RuntimeError('Expected a static MSVC runtime, found: ' + name)
-                if not name.startswith(('api-ms-', 'ext-ms-')) and not (system / name).exists() and not (binary.parent / name).exists():
+                if not name.startswith(('api-ms-', 'ext-ms-')) and not (system / name).exists() and not (image.parent / name).exists():
                     raise RuntimeError(str(image) + ' has an unbundled dependency: ' + name)
     else:
         output = subprocess.check_output(['ldd', binary], text=True)

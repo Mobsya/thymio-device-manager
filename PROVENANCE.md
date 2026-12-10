@@ -14,8 +14,8 @@ and additional tests belong to this extraction. Existing source notices and
 `authors.txt` are retained. See `license.txt` for the inherited LGPL v3 text.
 
 `dependencies.lock.json` records immutable source revisions and SHA-256 checksums.
-Aware retains Mobsya's revision. Linux builds use the official libusb 1.0.30 release archive.
-Catch2 and Bonjour SDK inputs are fetched as individual files from the original
+macOS and Linux build Aware at Mobsya's revision. Linux builds use the official libusb 1.0.30 release archive.
+Catch2 inputs are fetched as individual files from the original
 Aseba revision; the entire Aseba repository is never cloned as a build dependency.
 
 Catch2 remains pinned to 2.4.1. Configuration adapts its macOS debugger trap to
@@ -25,5 +25,5 @@ dependency inputs remain unchanged and checksum-verified.
 
 Binary packages contain third-party notices. Source packages contain this project
 and every fetched dependency input, including original third-party notices and
-build recipes. System components (Avahi, Bonjour service, OS frameworks and build
+build recipes. System components (Avahi, macOS Bonjour, Windows DNS-SD, OS frameworks and build
 tools) remain platform prerequisites.

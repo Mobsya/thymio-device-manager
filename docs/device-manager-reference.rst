@@ -58,15 +58,15 @@ Connecting a Simulated Thymio
 -----------------------------
 
 When launching a Playground scenario, the associated simulated Thymios will automatically connect to the device manager and become visible in the launcher.
-On windows, the ``Bonjour`` Service bust be running. On Linux, the  ``avahi-deamon`` service must be installed and running.
+Windows uses native DNS-SD. On Linux, the ``avahi-daemon`` service must be running for discovery.
 
 .. note::  The Thymio Device Manager does not support non-Thymios simulated robots
 
 Connecting to a Thymio Device Manager
 -------------------------------------
 
-The Thymio Device Manager is accessed by applications (launcher, studio) through a randomly assigned port which is discovered by zeroconf.
-In order to be able to use the Thymio Device Manager and any other Thymio Software, make sure your computer or system administrator does not block zeroconf (avahi, or bonjour).
+The Thymio Device Manager is accessed by applications (launcher, studio) through TCP port 8596 or WebSocket port 8597, advertised through zeroconf.
+In order to be able to use the Thymio Device Manager and any other Thymio Software, make sure your computer or system administrator does not block multicast DNS on the local network.
 
 Applications are able to see and interact with Thymios connected on other computers from the same network because Thymio Device Manager makes itself visible
 on the network through zeroconf.

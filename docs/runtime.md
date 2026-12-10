@@ -21,15 +21,17 @@ or other user namespaces that remap the kernel sender UID to 65534, upstream
 libusb drops those events. A robot present at startup may be visible while
 later connections and reconnections go undetected.
 
-Aware uses native Avahi discovery. Avahi and its D-Bus service must
-be available before starting the manager. macOS and Windows use their existing
-serial discovery paths and Bonjour. Remote simulated devices may still connect
-using the original protocol, but this project does not build a simulator.
+Linux uses Aware with Avahi and requires the Avahi and D-Bus services for
+discovery. On macOS, Aware uses system Bonjour. On Windows, TDM uses the
+native DNS-SD functions in the system `dnsapi.dll`. The manager publishes
+`_mobsya._tcp.local.` and browses `_aseba._tcp.local.` for simulated devices.
+The advertisement carries the manager UUID and WebSocket port.
 
-The Windows archive contains the x64 Bonjour client as `bin/dnssd.dll`. Its source
-is the file named `dnssd64.dll` in the original repository: the adjacent file named
-`dnssd.dll` is 32-bit despite being in an x64 folder. Static linking is used for
-Boost, OpenSSL and the MSVC runtime. The Bonjour system service is still required.
+On older Windows builds with missing DNS-SD functions, TDM logs the limitation.
+If network policy blocks multicast, automatic discovery may also be unavailable.
+Connect directly to localhost over TCP (8596) or WebSocket (8597) to use a USB
+robot or wireless dongle. The remote-access flag still controls connections from
+other machines. Legacy clients and simulators may have their own Bonjour dependency.
 
 The initial archives are unsigned by a trusted publisher. Apple notarization,
 Windows Authenticode, native installers, background-service setup, Linux ARM,

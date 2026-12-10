@@ -55,6 +55,13 @@ add_library(thymio-device-manager-lib STATIC
 )
 
 if(WIN32)
+    target_sources(thymio-device-manager-lib PRIVATE discovery_windows.cpp)
+else()
+    target_sources(thymio-device-manager-lib PRIVATE discovery_aware.cpp)
+    target_link_libraries(thymio-device-manager-lib PRIVATE aware)
+endif()
+
+if(WIN32)
     target_sources(thymio-device-manager-lib PRIVATE
         serialacceptor.h
         serialacceptor_win32.cpp
@@ -96,7 +103,6 @@ target_link_libraries(thymio-device-manager-lib PUBLIC
     Boost::thread
     spdlog
     tl_expected
-    aware
     fmt-header-only
     mpark_variant
     pugixml
@@ -126,8 +132,3 @@ target_link_libraries(thymio-device-manager PUBLIC
     Boost::filesystem)
 
 install(TARGETS thymio-device-manager RUNTIME DESTINATION bin)
-
-if(WIN32)
-    add_custom_command(TARGET thymio-device-manager POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${bonjour_dll}" "$<TARGET_FILE_DIR:thymio-device-manager>/dnssd.dll" VERBATIM)
-endif()

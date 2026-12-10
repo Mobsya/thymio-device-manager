@@ -8,7 +8,7 @@ are not required or built. Firmware updating through the TDM remains available.
 ## Run a release archive
 
 Extract the archive and run `bin/thymio-device-manager` (Windows:
-`bin\thymio-device-manager.exe`). Keep bundled DLLs beside the Windows executable.
+`bin\thymio-device-manager.exe`).
 Only one device manager can run at a time, including one started by Thymio Suite.
 Stop it with Ctrl+C. `--help` shows the existing options and exits with status 1.
 
@@ -22,7 +22,7 @@ Supported release targets:
 | --- | --- | --- |
 | Linux x64 | Ubuntu 26.04 or compatible newer Linux | Avahi client libraries, D-Bus and running Avahi daemon; USB permissions |
 | macOS universal | macOS 11+, Intel or Apple Silicon | System Bonjour and IOKit |
-| Windows x64 | Windows 10/11 | Bonjour service, applicable Thymio USB drivers |
+| Windows x64 | Windows 10/11 | Applicable Thymio USB drivers |
 
 On Ubuntu, install `avahi-daemon libavahi-client3` and ensure `avahi-daemon` is
 running. Copy `share/thymio-device-manager/70-thymio.rules` from a release archive
@@ -30,13 +30,10 @@ to `/etc/udev/rules.d/`, then run `sudo udevadm control --reload-rules` and reco
 the robot. The rule grants access to the active desktop user. A headless account
 needs a distribution-appropriate group-based USB permission rule instead.
 
-On Windows, installing the x64 Bonjour service is separate from extracting the
-archive: the included `dnssd.dll` is its client library, not the service. Existing
-Bonjour installations can be used. The pinned legacy service installer is fetched
-into `.cache/downloads/bonjour_msi-Bonjour64.msi` by `make deps` for developer/CI
-setup; it is not silently installed or bundled in the binary archive. If a robot
-is not detected, install its Thymio USB driver through the device's normal driver
-setup. See [runtime notes](docs/runtime.md).
+Windows uses its built-in DNS-SD service discovery. If discovery is unavailable,
+connect directly to `127.0.0.1` using the ports above. USB and wireless-dongle
+access use the normal Thymio driver. Existing Bonjour installations can still
+serve other applications. See [runtime notes](docs/runtime.md).
 
 These releases have no trusted publisher signature or Apple notarization. macOS
 binaries use ad-hoc signatures; downloaded archives may require explicit approval
@@ -101,7 +98,7 @@ make package PYTHON=python JOBS=4
 Adjust `PERL` if Strawberry Perl is installed elsewhere. This selects the native
 Windows interpreter even when Git Bash's Perl is also on PATH.
 
-Install/start Bonjour before `make test`. GNU Make is only the command interface;
+GNU Make is only the command interface;
 the compiler is MSVC, not MinGW. Python can also invoke every action directly:
 `python scripts/build.py build --preset windows-x64 --jobs 4`.
 
