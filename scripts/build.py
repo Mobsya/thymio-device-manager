@@ -100,7 +100,7 @@ def deps(preset, jobs):
          '-DCMAKE_BUILD_TYPE=Release', '-DTDM_DOWNLOAD_DIR=' + DOWNLOADS.as_posix(),
          '-DTDM_DEPS_PREFIX=' + prefix.as_posix(), '-DTDM_ARCH=' + arch,
          '-DTDM_MACOS_MIN=11.0'])
-    # Each dependency may use JOBS itself: don't multiply memory use by running all three at once.
+    # Each dependency may use JOBS itself: don't multiply memory use by building dependencies concurrently.
     env = os.environ.copy()
     env['CMAKE_BUILD_PARALLEL_LEVEL'] = str(jobs)
     run(['cmake', '--build', build_dir, '--parallel', '1'], env=env)

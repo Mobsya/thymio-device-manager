@@ -1,12 +1,16 @@
-#include <aseba/thymio-device-manager/usbcontext.h>
+#include <aseba/thymio-device-manager/usbacceptor.h>
 #include <chrono>
 #include <cstdlib>
 #include <iostream>
+#include <string_view>
 
 namespace {
 int init_error = LIBUSB_ERROR_OTHER;
 int init_calls = 0;
 int exit_calls = 0;
+int enumerations = 0;
+int lists_freed = 0;
+libusb_device* empty_list[] = {nullptr};
 std::atomic<int> event_calls{0};
 int context_storage;
 
@@ -15,9 +19,9 @@ libusb_context* expected_context() {
 }
 }
 
-// A failed libusb_init does not provide a usable context. Neither the event
+// A failed initialization does not provide a usable context. Neither the event
 // thread nor cleanup may call libusb with it, regardless of the failure code.
-extern "C" int __wrap_libusb_init(libusb_context** context) {
+extern "C" int __wrap_libusb_init_context(libusb_context** context, const libusb_init_option*, int) {
     ++init_calls;
     if(init_error == LIBUSB_SUCCESS)
         *context = expected_context();
@@ -42,7 +46,39 @@ extern "C" void __wrap_libusb_exit(libusb_context* context) {
     ++exit_calls;
 }
 
-int main() {
+extern "C" ssize_t __wrap_libusb_get_device_list(libusb_context*, libusb_device*** list) {
+    if(++enumerations == 1)
+        return LIBUSB_ERROR_IO;
+    *list = empty_list;
+    return 0;
+}
+
+extern "C" void __wrap_libusb_free_device_list(libusb_device** list, int) {
+    if(enumerations < 2 || list != empty_list)
+        std::abort();
+    ++lists_freed;
+}
+
+int main(int argc, char** argv) {
+    if(argc == 2 && std::string_view(argv[1]) == "--enumeration") {
+        init_error = LIBUSB_SUCCESS;
+        boost::asio::io_context io;
+        mobsya::usb_acceptor acceptor(io);
+        mobsya::usb_device device(io);
+        acceptor.accept_async(device, [](boost::system::error_code) { std::abort(); });
+        // Releasing a device replaces the pending poll with an earlier one.
+        // A failure on that poll must still schedule the next attempt.
+        boost::asio::use_service<mobsya::usb_acceptor_service>(io).free_device(nullptr);
+        while(lists_freed == 0) {
+            if(io.run_one() == 0)
+                break;
+        }
+        if(enumerations != 2 || lists_freed != 1) {
+            std::cerr << "USB enumeration did not recover on the next poll\n";
+            return 1;
+        }
+        return 0;
+    }
     for(int error : {LIBUSB_ERROR_OTHER, LIBUSB_ERROR_ACCESS}) {
         init_error = error;
         try {

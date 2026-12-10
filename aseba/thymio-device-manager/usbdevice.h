@@ -11,7 +11,7 @@
 #include <map>
 
 // Include asio before libusb !
-#include <libusb/libusb.h>
+#include <libusb.h>
 #include <memory>
 #include "error.h"
 #include "usbcontext.h"

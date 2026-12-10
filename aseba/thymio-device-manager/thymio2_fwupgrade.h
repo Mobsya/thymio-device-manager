@@ -6,7 +6,7 @@
 #include "utils.h"
 #include "log.h"
 #ifdef MOBSYA_TDM_ENABLE_USB
-#    include "libusb/libusb.h"
+#    include <libusb.h>
 #endif
 
 namespace mobsya {

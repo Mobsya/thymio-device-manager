@@ -88,20 +88,11 @@ target_compile_definitions(aware PUBLIC ${aware_definition})
 target_link_libraries(aware PUBLIC aseba_conf Boost::asio Boost::chrono ${aware_libraries})
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  tdm_archive(libusb)
-  tdm_file(libusb_config libusb_config)
-  configure_file("${libusb_config}" "${CMAKE_BINARY_DIR}/generated/config.h" COPYONLY)
-  set(usb_src "${libusb_SOURCE_DIR}/libusb")
-  add_library(tdm_libusb STATIC
-    "${usb_src}/core.c" "${usb_src}/descriptor.c" "${usb_src}/hotplug.c" "${usb_src}/io.c"
-    "${usb_src}/sync.c" "${usb_src}/strerror.c" "${usb_src}/os/poll_posix.c"
-    "${usb_src}/os/threads_posix.c" "${usb_src}/os/linux_usbfs.c" "${usb_src}/os/linux_netlink.c")
-  target_include_directories(tdm_libusb PUBLIC "${libusb_SOURCE_DIR}" PRIVATE "${usb_src}" "${CMAKE_BINARY_DIR}/generated")
-  target_compile_definitions(tdm_libusb PRIVATE HAVE_SYS_TIME_H HAVE_POLL_H HAVE_DLFCN_H HAVE_DECL_TFD_NONBLOCK
-    HAVE_INTTYPES_H HAVE_MEMORY_H HAVE_STDINT_H HAVE_STDLIB_H HAVE_STRINGS_H HAVE_STRING_H HAVE_STRUCT_TIMESPEC
-    HAVE_SYS_STAT_H HAVE_SYS_TYPES_H THREADS_POSIX POLL_NFDS_TYPE=nfds_t HAVE_UNISTD_H _GNU_SOURCE
-    USBI_TIMERFD_AVAILABLE OS_LINUX HAVE_PIPE2)
-  target_link_libraries(tdm_libusb PUBLIC Threads::Threads)
+  add_library(tdm_libusb STATIC IMPORTED)
+  set_target_properties(tdm_libusb PROPERTIES
+    IMPORTED_LOCATION "${TDM_DEPS_PREFIX}/lib/libusb-1.0.a"
+    INTERFACE_INCLUDE_DIRECTORIES "${TDM_DEPS_PREFIX}/include/libusb-1.0"
+    INTERFACE_LINK_LIBRARIES Threads::Threads)
 endif()
 
 if(BUILD_TESTING)

@@ -2,6 +2,7 @@ include(FetchContent)
 file(READ "${CMAKE_CURRENT_LIST_DIR}/../dependencies.lock.json" TDM_LOCK)
 
 function(tdm_archive name)
+  cmake_parse_arguments(archive "PRESERVE_TIMESTAMPS" "" "" ${ARGN})
   string(JSON filename GET "${TDM_LOCK}" dependencies "${name}" file)
   string(JSON sha GET "${TDM_LOCK}" dependencies "${name}" sha256)
   if(NOT EXISTS "${TDM_DOWNLOAD_DIR}/${filename}")
@@ -10,7 +11,7 @@ function(tdm_archive name)
   # Project-owned target definitions avoid running obsolete vendor CMake files.
   FetchContent_Declare(${name}
     URL "${TDM_DOWNLOAD_DIR}/${filename}" URL_HASH "SHA256=${sha}"
-    DOWNLOAD_EXTRACT_TIMESTAMP FALSE SOURCE_SUBDIR __tdm_no_subdirectory__)
+    DOWNLOAD_EXTRACT_TIMESTAMP ${archive_PRESERVE_TIMESTAMPS} SOURCE_SUBDIR __tdm_no_subdirectory__)
   FetchContent_MakeAvailable(${name})
   set(${name}_SOURCE_DIR "${${name}_SOURCE_DIR}" PARENT_SCOPE)
 endfunction()

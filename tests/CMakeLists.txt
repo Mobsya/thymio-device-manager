@@ -19,11 +19,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_executable(tst_usb_context usb_context.cpp)
   target_link_libraries(tst_usb_context PRIVATE thymio-device-manager-lib)
   target_link_options(tst_usb_context PRIVATE
-    "LINKER:--wrap=libusb_init"
+    "LINKER:--wrap=libusb_init_context"
+    "LINKER:--wrap=libusb_get_device_list"
+    "LINKER:--wrap=libusb_free_device_list"
     "LINKER:--wrap=libusb_exit"
     "LINKER:--wrap=libusb_handle_events_timeout")
   add_test(NAME usb-init-failure COMMAND tst_usb_context)
-  set_tests_properties(usb-init-failure PROPERTIES TIMEOUT 10)
+  add_test(NAME usb-enumeration-retry COMMAND tst_usb_context --enumeration)
+  set_tests_properties(usb-init-failure usb-enumeration-retry PROPERTIES TIMEOUT 10)
 endif()
 
 add_executable(firmware-probe firmware_probe.cpp)

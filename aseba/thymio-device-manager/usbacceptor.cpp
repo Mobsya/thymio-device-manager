@@ -1,7 +1,7 @@
 #include "usbacceptor.h"
 #include <algorithm>
 #include <boost/asio.hpp>
-#include <libusb/libusb.h>
+#include <libusb.h>
 #include "log.h"
 
 namespace mobsya {
@@ -33,7 +33,7 @@ void usb_acceptor_service::free_device(const libusb_device* dev) {
         m_known_devices.erase(it);
     m_active_timer.expires_after(std::chrono::milliseconds(500));
     m_active_timer.async_wait(boost::asio::bind_executor(
-        m_strand, boost::bind(&usb_acceptor_service::handle_request_by_active_enumeration, this)));
+        m_strand, boost::bind(&usb_acceptor_service::on_active_timer, this, boost::placeholders::_1)));
 }
 
 void usb_acceptor_service::register_request(request&) {
@@ -86,10 +86,14 @@ int usb_acceptor_service::device_plugged(struct libusb_context* ctx, struct libu
 void usb_acceptor_service::handle_request_by_active_enumeration() {
     libusb_device** devices;
     ssize_t ndevices = libusb_get_device_list(*m_context, &devices);
+    if(ndevices < 0) {
+        mLogDebug("USB enumeration failed: {}", libusb_error_name(static_cast<int>(ndevices)));
+        return;
+    }
     std::vector<libusb_device*> sessions;
     sessions.reserve(ndevices);
 
-    for(ssize_t i = 0; !m_requests.empty() && ndevices > 0 && i < ndevices; i++) {
+    for(ssize_t i = 0; !m_requests.empty() && i < ndevices; i++) {
         sessions.push_back(devices[i]);
         if(std::find(m_known_devices.begin(), m_known_devices.end(), devices[i]) == m_known_devices.end()) {
             device_plugged(*m_context, devices[i], m_requests.front());

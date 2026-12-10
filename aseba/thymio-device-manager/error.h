@@ -1,6 +1,6 @@
 #pragma once
 #ifdef MOBSYA_TDM_ENABLE_USB
-#    include <libusb/libusb.h>
+#    include <libusb.h>
 #endif
 #include <boost/asio/error.hpp>
 #include "utils.h"

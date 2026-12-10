@@ -31,10 +31,10 @@
       "kind": "archive"
     },
     "libusb": {
-      "url": "https://codeload.github.com/Mobsya/libusb/tar.gz/eef5d103936dfbf0ee3f732e9eac106ac4bdebcc",
-      "revision": "eef5d103936dfbf0ee3f732e9eac106ac4bdebcc",
-      "file": "libusb.tar.gz",
-      "sha256": "2335f6f6a8633637d32435bd994e1d24368778fceea65d753f091bf95cf3409c",
+      "url": "https://github.com/libusb/libusb/releases/download/v1.0.30/libusb-1.0.30.tar.bz2",
+      "revision": "1.0.30",
+      "file": "libusb-1.0.30.tar.bz2",
+      "sha256": "fea36f34f9156400209595e300840767ab1a385ede1dc7ee893015aea9c6dbaf",
       "kind": "archive"
     },
     "variant": {
@@ -119,13 +119,6 @@
       "revision": "743251f62feeec1bffdbe93df2c5cb6749d39756",
       "file": "bonjour_msi-Bonjour64.msi",
       "sha256": "46e31e284da64d6c2d366352b8a8abcf7db28d3e2a870d8fcf15c4a6fe0a6dd1",
-      "kind": "file"
-    },
-    "libusb_config": {
-      "url": "https://raw.githubusercontent.com/Mobsya/aseba/743251f62feeec1bffdbe93df2c5cb6749d39756/third_party/libusb/include/config.h",
-      "revision": "743251f62feeec1bffdbe93df2c5cb6749d39756",
-      "file": "libusb_config-config.h",
-      "sha256": "a36d20d3394aefa00ead0bc9b582c525734c6daa040f291a4f8e6fcafc281454",
       "kind": "file"
     }
   }

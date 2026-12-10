@@ -4,7 +4,7 @@
 #include <boost/asio/steady_timer.hpp>
 #include <boost/asio/strand.hpp>
 #include <boost/signals2.hpp>
-#include <libusb/libusb.h>
+#include <libusb.h>
 #include <queue>
 #include <functional>
 #include <mutex>

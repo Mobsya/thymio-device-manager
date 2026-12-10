@@ -107,7 +107,7 @@ the compiler is MSVC, not MinGW. Python can also invoke every action directly:
 
 | Command | Result |
 | --- | --- |
-| `make deps` | Verified downloads and static Boost/OpenSSL plus host `flatc` |
+| `make deps` | Verified downloads and static Boost/OpenSSL, static libusb on Linux, and host `flatc` |
 | `make configure` | Dependencies and application CMake configuration |
 | `make build` | Executable and tests |
 | `make test` | Build, unit tests and daemon smoke test |

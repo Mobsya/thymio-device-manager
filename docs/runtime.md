@@ -15,8 +15,13 @@ Windows use their system trust policies. If a download fails, check the daemon l
 the system clock, and the trust settings for any TLS-inspecting proxy. The robot stays
 connected on a download failure and the client can retry.
 
-Linux uses libusb explicitly, independent of whether libudev development packages
-are installed. Aware uses native Avahi discovery. Avahi and its D-Bus service must
+Native Linux packages link libusb 1.0.30 statically and use kernel netlink events
+to track USB devices. The packaged udev rule grants device access. In Flatpak
+or other user namespaces that remap the kernel sender UID to 65534, upstream
+libusb drops those events. A robot present at startup may be visible while
+later connections and reconnections go undetected.
+
+Aware uses native Avahi discovery. Avahi and its D-Bus service must
 be available before starting the manager. macOS and Windows use their existing
 serial discovery paths and Bonjour. Remote simulated devices may still connect
 using the original protocol, but this project does not build a simulator.

@@ -1,5 +1,5 @@
 #pragma once
-#include <libusb/libusb.h>
+#include <libusb.h>
 #include <atomic>
 #include <mutex>
 #include <memory>
@@ -15,11 +15,10 @@ namespace details {
     class usb_context {
     public:
         usb_context() {
-            const int result = libusb_init(&ctx);
+            const int result = libusb_init_context(&ctx, nullptr, 0);
             if(result != LIBUSB_SUCCESS)
-                throw boost::system::system_error(usb::make_error_code(result), "libusb_init failed");
+                throw boost::system::system_error(usb::make_error_code(result), "libusb_init_context failed");
             m_thread = std::thread([this]() { run(); });
-            // libusb_set_debug(ctx, LIBUSB_LOG_LEVEL_DEBUG);
         }
         using ptr = std::shared_ptr<usb_context>;
 

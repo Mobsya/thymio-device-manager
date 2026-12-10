@@ -21,7 +21,7 @@ def run(command, source, env):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('dependency', choices=['boost', 'openssl'])
+    parser.add_argument('dependency', choices=['boost', 'openssl', 'libusb'])
     for arg in ['source', 'prefix', 'arch', 'deployment-target']:
         parser.add_argument('--' + arg, required=True)
     parser.add_argument('--jobs', default=os.environ.get('CMAKE_BUILD_PARALLEL_LEVEL', '2'))
@@ -55,6 +55,11 @@ def main():
         command += ['--with-' + component for component in
                     ['atomic', 'chrono', 'date_time', 'filesystem', 'program_options', 'regex', 'thread']]
         run(command, source, env)
+    elif args.dependency == 'libusb':
+        run(['sh', './configure', '--prefix=' + str(prefix), '--libdir=' + str(prefix / 'lib'),
+             '--enable-static', '--disable-shared', '--with-pic', '--disable-udev'], source, env)
+        run(['make', '-j' + args.jobs], source, env)
+        run(['make', 'install'], source, env)
     else:
         target = 'VC-WIN64A' if windows else ('darwin64-' + args.arch + '-cc' if mac else 'linux-x86_64')
         perl = env.get('PERL', 'perl')

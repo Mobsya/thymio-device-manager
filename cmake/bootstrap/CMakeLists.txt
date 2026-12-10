@@ -3,11 +3,18 @@ project(TDMDependencies LANGUAGES C CXX)
 include(ExternalProject)
 find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
 include("${CMAKE_CURRENT_LIST_DIR}/../FetchLocked.cmake")
+set(static_dependencies boost openssl)
 foreach(name IN ITEMS boost openssl flatbuffers)
   tdm_archive(${name})
 endforeach()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  # The release ships generated configure and Makefile.in files. Resetting
+  # their timestamps makes GNU Make try to regenerate them with Autotools.
+  tdm_archive(libusb PRESERVE_TIMESTAMPS)
+  list(APPEND static_dependencies libusb)
+endif()
 
-foreach(name IN ITEMS boost openssl)
+foreach(name IN LISTS static_dependencies)
   ExternalProject_Add(build_${name}
     SOURCE_DIR "${${name}_SOURCE_DIR}" DOWNLOAD_COMMAND "" UPDATE_COMMAND ""
     CONFIGURE_COMMAND "" INSTALL_COMMAND "" BUILD_IN_SOURCE TRUE
