@@ -4,7 +4,7 @@
 #include <random>
 #include <chrono>
 #include <optional>
-#include <aware/aware.hpp>
+#include "discovery.h"
 #include <boost/signals2.hpp>
 #include <range/v3/view/filter.hpp>
 #include <range/v3/view/transform.hpp>
@@ -29,9 +29,8 @@ public:
     void set_node_status(const std::shared_ptr<aseba_node>& node, aseba_node::status);
     void handle_node_uuid_change(const std::shared_ptr<aseba_node>& node);
 
-    void set_tcp_endpoint(const boost::asio::ip::tcp::endpoint& endpoint);
     void set_ws_endpoint(const boost::asio::ip::tcp::endpoint& endpoint);
-    void announce_on_zeroconf();
+    discovery_contact advertisement(boost::asio::ip::tcp::endpoint endpoint) const;
 
 
     uint16_t ws_port() const {
@@ -58,10 +57,6 @@ private:
     void save_group_affiliation(const aseba_node& node);
     void restore_group_affiliation(const aseba_node& node);
 
-    void do_announce_on_zeroconf();
-    void on_announce_complete(const boost::system::error_code&);
-    aware::contact::property_map_type build_discovery_properties();
-
     node_map::const_iterator find(const std::shared_ptr<aseba_node>& node) const;
     node_map::const_iterator find_from_native_id(aseba_node::node_id_t id) const;
     boost::uuids::uuid m_service_uid;
@@ -78,8 +73,6 @@ private:
     };
     std::map<node_id, last_known_node_group> m_ghost_groups;
 
-    std::optional<aware::announce_socket> m_discovery_socket;
-    aware::contact m_nodes_service_desc;
     // Endpoint of the WebSocket - So we can expose the port on zeroconf
     boost::asio::ip::tcp::endpoint m_ws_endpoint;
 

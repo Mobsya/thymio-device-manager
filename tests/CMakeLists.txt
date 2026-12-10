@@ -15,6 +15,12 @@ add_test(NAME daemon-smoke COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOUR
   "$<TARGET_FILE:thymio-device-manager>" "$<TARGET_FILE:protocol-probe>" "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/flatbuffers-v1")
 set_tests_properties(daemon-smoke PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
 
+if(APPLE)
+  add_test(NAME discovery-interop COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/discovery_interop.py"
+    "$<TARGET_FILE:thymio-device-manager>" "$<TARGET_FILE:protocol-probe>")
+  set_tests_properties(discovery-interop PROPERTIES TIMEOUT 90 RUN_SERIAL TRUE)
+endif()
+
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_executable(tst_usb_context usb_context.cpp)
   target_link_libraries(tst_usb_context PRIVATE thymio-device-manager-lib)

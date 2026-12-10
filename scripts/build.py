@@ -38,9 +38,16 @@ def sha256(path):
     return digest.hexdigest()
 
 
-def fetch():
-    DOWNLOADS.mkdir(parents=True, exist_ok=True)
+def dependency_items(preset=None):
     for name, spec in LOCK['dependencies'].items():
+        if name == 'aware' and preset == 'windows-x64':
+            continue
+        yield name, spec
+
+
+def fetch(preset=None):
+    DOWNLOADS.mkdir(parents=True, exist_ok=True)
+    for name, spec in dependency_items(preset):
         dest = DOWNLOADS / spec['file']
         if dest.exists() and sha256(dest) == spec['sha256']:
             continue
@@ -75,7 +82,7 @@ def resolve_preset(preset):
 
 
 def deps(preset, jobs):
-    fetch()
+    fetch(preset)
     if not shutil.which('ninja'):
         raise RuntimeError('Ninja is required. See README.md for tool installation instructions.')
     arch = 'arm64' if preset == 'macos-arm64' else 'x86_64'
@@ -121,11 +128,11 @@ def test(preset, jobs):
     run(['ctest', '--preset', preset, '--output-on-failure'], cwd=ROOT)
 
 
-def collect_licenses(destination):
+def collect_licenses(destination, preset):
     destination.mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / 'license.txt', destination / 'aseba-LGPL-3.0.txt')
     shutil.copy2(ROOT / 'authors.txt', destination / 'aseba-authors.txt')
-    for name, spec in LOCK['dependencies'].items():
+    for name, spec in dependency_items(preset):
         archive = DOWNLOADS / spec['file']
         if spec['kind'] == 'archive':
             with tarfile.open(archive) as source:
@@ -134,7 +141,7 @@ def collect_licenses(destination):
                     if len(parts) == 2 and parts[-1].lower() in ['license', 'license.txt', 'license.md', 'license.rst', 'license_1_0.txt', 'copying', 'license.md.in'] and member.isfile():
                         stream = source.extractfile(member)
                         (destination / (name + '-' + parts[-1])).write_bytes(stream.read())
-        elif name in ['bonjour_header', 'catch2_license']:
+        elif name == 'catch2_license':
             shutil.copy2(archive, destination / (name + '.txt'))
 
 
@@ -149,21 +156,17 @@ def stage(preset):
         shutil.rmtree(stage_dir)
     stage_dir.mkdir(parents=True)
     run(['cmake', '--install', ROOT / 'build' / preset, '--prefix', stage_dir, '--config', 'Release'])
-    if preset == 'windows-x64':
-        # dnssd64.lib imports dnssd.dll. The file named dnssd.dll in the old x64 folder is x86!
-        dll = DOWNLOADS / LOCK['dependencies']['bonjour_dll']['file']
-        shutil.copy2(dll, stage_dir / 'bin/dnssd.dll')
-    add_package_metadata(stage_dir)
+    add_package_metadata(stage_dir, preset)
     return stage_dir
 
 
-def add_package_metadata(stage_dir):
+def add_package_metadata(stage_dir, preset):
     for name in ['README.md', 'VERSION.txt', 'dependencies.lock.json', 'PROVENANCE.md']:
         shutil.copy2(ROOT / name, stage_dir / name)
     shutil.copytree(ROOT / 'docs', stage_dir / 'docs', dirs_exist_ok=True)
     if platform.system() == 'Linux':
         shutil.copytree(ROOT / 'packaging/linux', stage_dir / 'share/thymio-device-manager', dirs_exist_ok=True)
-    collect_licenses(stage_dir / 'licenses')
+    collect_licenses(stage_dir / 'licenses', preset)
 
 
 def archive_stage(stage_dir, platform_name):

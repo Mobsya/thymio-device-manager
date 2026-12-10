@@ -1,0 +1,183 @@
+"""Check a TDM executable against an independent DNS-SD peer on a multicast-capable host."""
+import argparse
+import re
+import select
+import sys
+import threading
+import time
+from contextlib import contextmanager
+import os
+from pathlib import Path
+import signal
+import socket
+import subprocess
+import tempfile
+import uuid
+
+
+
+def local_address():
+    # Let the OS select the default multicast interface.
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.connect(('224.0.0.251', 5353))
+        return sock.getsockname()[0]
+
+
+@contextmanager
+def running(binary):
+    options = {'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == 'nt' else {}
+    with tempfile.TemporaryFile() as log:
+        process = subprocess.Popen([binary], stdout=log, stderr=subprocess.STDOUT, **options)
+        try:
+            yield
+            assert process.poll() is None, 'TDM exited early'
+        except BaseException:
+            log.seek(0)
+            lines = log.read().decode(errors='replace').splitlines()
+            print('\n'.join(line for line in lines if 'Server Password:' not in line), flush=True)
+            raise
+        finally:
+            if process.poll() is None:
+                process.send_signal(signal.CTRL_BREAK_EVENT if os.name == 'nt' else signal.SIGTERM)
+                try:
+                    process.wait(timeout=10)
+                finally:
+                    if process.poll() is None:
+                        process.kill()
+                        process.wait()
+
+
+def check_handshakes(probe, address, port, ws_port, manager_id):
+    assert (port, ws_port) == (8596, 8597)
+    for transport, endpoint in [('tcp', port), ('websocket', ws_port)]:
+        response = subprocess.check_output([probe, transport, str(endpoint), '--discover', address],
+                                           text=True, timeout=10)
+        assert response.split() == [str(uuid.UUID(manager_id)), str(ws_port)], response
+
+
+def verify_publication(zc, probe, hostname):
+    from zeroconf import IPVersion, ServiceBrowser, ServiceStateChange
+    service = '_mobsya._tcp.local.'
+    name = f'Thymio Device Manager on {hostname}.{service}'
+    appeared = threading.Event()
+
+    def observe(zeroconf, service_type, name, state_change):
+        if name.casefold() == expected_name and state_change == ServiceStateChange.Added:
+            appeared.set()
+
+    expected_name = name.casefold()
+    browser = ServiceBrowser(zc, service, handlers=[observe])
+    try:
+        assert appeared.wait(12), f'Could not browse {name}'
+        info = zc.get_service_info(service, name, timeout=12000)
+        assert info is not None, f'Could not resolve {name}'
+        addresses = info.parsed_addresses(IPVersion.V4Only)
+        assert addresses, f'Missing IPv4 address for {name}'
+        check_handshakes(probe, addresses[0], info.port, int(info.properties[b'ws-port']),
+                         info.properties[b'uuid'].decode())
+    finally:
+        browser.cancel()
+
+
+@contextmanager
+def apple_dns(*args):
+    process = subprocess.Popen(['dns-sd', *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    try:
+        yield process
+    finally:
+        if process.poll() is None:
+            process.terminate()
+        process.wait(timeout=5)
+        process.stdout.close()
+
+
+def wait_output(process, pattern):
+    deadline = time.monotonic() + 12
+    output = b''
+    while time.monotonic() < deadline:
+        if not select.select([process.stdout], [], [], max(0, deadline - time.monotonic()))[0]:
+            break
+        data = os.read(process.stdout.fileno(), 4096)
+        if not data:
+            break
+        output += data
+        if re.search(pattern, output):
+            return output.decode()
+    raise AssertionError(f'dns-sd did not report {pattern!r}: {output!r}')
+
+
+def exercise_apple(daemon, probe, listener, label):
+    hostname = socket.gethostname()
+    register = ['-R', label, '_aseba._tcp', 'local.', str(listener.getsockname()[1]),
+                'type=Dummy Node', 'protovers=5']
+    with apple_dns(*register) as first:
+        wait_output(first, b'registered and active')
+        with running(daemon):
+            with apple_dns('-B', '_mobsya._tcp', 'local.') as browse:
+                wait_output(browse, re.escape(f'Thymio Device Manager on {hostname}'.encode()))
+            with apple_dns('-L', f'Thymio Device Manager on {hostname}', '_mobsya._tcp', 'local.') as lookup:
+                output = wait_output(lookup, rb'(?m)^(?=[^\n]*uuid=[0-9a-f-]{36})(?=[^\n]*ws-port=\d+).*\n')
+            host, port = re.search(r'can be reached at (\S+):(\d+)', output).groups()
+            check_handshakes(probe, socket.gethostbyname(host), int(port),
+                             int(re.search(r'ws-port=(\d+)', output)[1]), re.search(r'uuid=([0-9a-f-]+)', output)[1])
+            verify_simulator_connection(listener)
+            # Wait for the withdrawal before publishing an identical instance.
+            with apple_dns('-B', '_aseba._tcp', 'local.') as browse:
+                wait_output(browse, rb'Add[^\n]*' + re.escape(label.encode()))
+                first.terminate()
+                first.wait(timeout=5)
+                wait_output(browse, rb'Rmv[^\n]*' + re.escape(label.encode()))
+            with apple_dns(*register):
+                verify_simulator_connection(listener)
+
+
+def verify_simulator_connection(listener):
+    listener.settimeout(15)
+    connection, _ = listener.accept()
+    connection.settimeout(10)
+    try:
+        assert connection.recv(64), 'TDM closed the Aseba connection before sending a message'
+        listener.settimeout(0.5)
+        try:
+            duplicate, _ = listener.accept()
+        except socket.timeout:
+            return
+        duplicate.close()
+        raise AssertionError('TDM opened two connections to the same simulator')
+    finally:
+        connection.close()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('daemon', type=Path)
+    parser.add_argument('probe', type=Path)
+    args = parser.parse_args()
+    label = f'Dummy Node {uuid.uuid4().hex[:8]}'
+    with socket.socket() as listener:
+        listener.bind(('', 0))
+        listener.listen()
+        if sys.platform == 'darwin':
+            exercise_apple(args.daemon.resolve(), args.probe.resolve(), listener, label)
+            return
+        from zeroconf import IPVersion, ServiceInfo, Zeroconf
+        ip = local_address()
+        with Zeroconf(interfaces=[ip], ip_version=IPVersion.V4Only) as zc:
+            service = '_aseba._tcp.local.'
+            info = ServiceInfo(service, f'{label}.{service}', addresses=[socket.inet_aton(ip)],
+                               server=f'tdm-test-{uuid.uuid4().hex[:8]}.local.', port=listener.getsockname()[1],
+                               properties={'type': 'Dummy Node', 'protovers': '5'})
+            zc.register_service(info)
+            try:
+                with running(args.daemon.resolve()):
+                    verify_publication(zc, args.probe.resolve(), socket.gethostname())
+                    verify_simulator_connection(listener)
+                    zc.unregister_service(info)
+                    zc.register_service(info)
+                    verify_simulator_connection(listener)
+            finally:
+                zc.unregister_service(info)
+
+
+if __name__ == '__main__':
+    main()
