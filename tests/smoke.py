@@ -11,7 +11,7 @@ import time
 
 
 def main():
-    binary, probe = map(lambda x: str(Path(x).resolve()), sys.argv[1:])
+    binary, probe = map(lambda x: str(Path(x).resolve()), sys.argv[1:3])
     result = subprocess.run([binary, '--help'], capture_output=True, text=True, timeout=10)
     assert result.returncode == 1 and 'allow-remote-connections' in result.stdout, result
     for port in [8596, 8597]:
@@ -31,8 +31,11 @@ def main():
                 time.sleep(0.1)
             else:
                 raise RuntimeError('Daemon did not start within 15 seconds')
-            for transport in ['tcp', 'websocket']:
-                subprocess.run([probe, transport], check=True, timeout=10)
+            for transport, port in [('tcp', 8596), ('websocket', 8597)]:
+                args = [probe, transport]
+                if len(sys.argv) > 3:
+                    args.extend([str(port), sys.argv[3]])
+                subprocess.run(args, check=True, timeout=20)
             second = subprocess.run([binary], capture_output=True, text=True, timeout=10)
             assert second.returncode != 0 and 'already running' in second.stdout + second.stderr, second
             daemon.send_signal(signal.CTRL_BREAK_EVENT if os.name == 'nt' else signal.SIGTERM)

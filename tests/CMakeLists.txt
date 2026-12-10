@@ -12,7 +12,7 @@ if(WIN32)
   target_link_libraries(protocol-probe PRIVATE ws2_32)
 endif()
 add_test(NAME daemon-smoke COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/smoke.py"
-  "$<TARGET_FILE:thymio-device-manager>" "$<TARGET_FILE:protocol-probe>")
+  "$<TARGET_FILE:thymio-device-manager>" "$<TARGET_FILE:protocol-probe>" "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/flatbuffers-v1")
 set_tests_properties(daemon-smoke PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

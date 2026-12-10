@@ -17,10 +17,10 @@
       "kind": "archive"
     },
     "flatbuffers": {
-      "url": "https://codeload.github.com/Mobsya/flatbuffers/tar.gz/daa69a0cdd2069aa05c4e5cbf8b85b8fbd2a9b42",
-      "revision": "daa69a0cdd2069aa05c4e5cbf8b85b8fbd2a9b42",
-      "file": "flatbuffers.tar.gz",
-      "sha256": "2349c8973fadf4c0a263b2c1c176823fce237da4207b892f489fee796fb770d1",
+      "url": "https://codeload.github.com/google/flatbuffers/tar.gz/refs/tags/v25.12.19",
+      "revision": "v25.12.19",
+      "file": "flatbuffers-v25.12.19.tar.gz",
+      "sha256": "f81c3162b1046fe8b84b9a0dbdd383e24fdbcf88583b9cb6028f90d04d90696a",
       "kind": "archive"
     },
     "fmt": {

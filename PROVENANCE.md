@@ -14,7 +14,7 @@ and additional tests belong to this extraction. Existing source notices and
 `authors.txt` are retained. See `license.txt` for the inherited LGPL v3 text.
 
 `dependencies.lock.json` records immutable source revisions and SHA-256 checksums.
-In particular, aware, FlatBuffers and libusb retain Mobsya's revisions.
+Aware and libusb retain Mobsya's revisions.
 Catch2 and Bonjour SDK inputs are fetched as individual files from the original
 Aseba revision; the entire Aseba repository is never cloned as a build dependency.
 

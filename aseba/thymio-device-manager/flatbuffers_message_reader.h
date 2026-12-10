@@ -33,7 +33,7 @@ class read_flatbuffers_message_op {
     struct state {
         AsyncReadStream& stream;
         Handler handler;
-        char sizeBuffer[4];
+        uint32_t sizeBuffer = 0;
         std::vector<uint8_t> dataBuffer;
 
         template <class DeducedHandler>
@@ -65,46 +65,31 @@ public:
 
     void operator()() {
         auto& state = *m_p;
-        return boost::asio::async_read(state.stream, boost::asio::buffer(state.sizeBuffer),
+        return boost::asio::async_read(state.stream, boost::asio::buffer(&state.sizeBuffer, sizeof(state.sizeBuffer)),
                                        boost::asio::transfer_exactly(4), std::move(*this));
     }
 
-    void operator()(boost::system::error_code ec, std::size_t bytes_transferred) {
+    void operator()(boost::system::error_code ec, std::size_t) {
         if(ec)
-            mLogError("{}", ec.message());
-        if(ec || bytes_transferred == 0)
-            return;
+            return complete(ec);
+
         auto& state = *m_p;
-        if(state.dataBuffer.size() == 0) {
-            assert(bytes_transferred == 4);
-            auto size = reinterpret_cast<uint32_t&>(state.sizeBuffer);
-            if(size > tdm::maxAppEndPointMessageSize) {
-                auto handler = std::move(m_p->handler);
-                m_p.reset();
-                handler(boost::asio::error::make_error_code(boost::asio::error::message_size), fb_message_ptr{});
-                return;
-            }
+        if(state.dataBuffer.empty()) {
+            const auto size = flatbuffers::EndianScalar(state.sizeBuffer);
+            if(size == 0 || size > tdm::maxAppEndPointMessageSize)
+                return complete(boost::asio::error::message_size);
             state.dataBuffer.resize(size);
-            return boost::asio::async_read(
-                state.stream, boost::asio::buffer(state.dataBuffer),
-                boost::asio::transfer_exactly(std::min(size, tdm::maxAppEndPointMessageSize)), std::move(*this));
+            return boost::asio::async_read(state.stream, boost::asio::buffer(state.dataBuffer), std::move(*this));
         }
-        if(bytes_transferred != state.dataBuffer.size()) {
-            auto handler = std::move(m_p->handler);
-            m_p.reset();
-            handler(ec, fb_message_ptr{});
-            return;
-        }
-        auto& b = state.dataBuffer;
-        flatbuffers::Verifier verifier(b.data(), b.size());
-        if(!fb::VerifyMessageBuffer(verifier)) {
-            auto handler = std::move(m_p->handler);
-            m_p.reset();
-            handler(boost::system::errc::make_error_code(boost::system::errc::bad_message), fb_message_ptr{});
-            return;
-        }
+        auto message = fb_message_ptr::verify(std::move(state.dataBuffer));
+        if(!message)
+            return complete(boost::system::errc::make_error_code(boost::system::errc::bad_message));
+        complete({}, std::move(message));
+    }
+
+private:
+    void complete(boost::system::error_code ec, fb_message_ptr message = {}) {
         auto handler = std::move(m_p->handler);
-        auto message = fb_message_ptr(std::move(b));
         m_p.reset();
         handler(ec, std::move(message));
     }

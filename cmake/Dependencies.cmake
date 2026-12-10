@@ -33,14 +33,8 @@ set_property(TARGET Boost::asio PROPERTY INTERFACE_LINK_LIBRARIES Boost::headers
 
 add_library(pugixml STATIC "${pugixml_SOURCE_DIR}/src/pugixml.cpp")
 target_include_directories(pugixml BEFORE PUBLIC "${pugixml_SOURCE_DIR}/src")
-add_library(flatbuffers STATIC
-  "${flatbuffers_SOURCE_DIR}/src/code_generators.cpp"
-  "${flatbuffers_SOURCE_DIR}/src/idl_parser.cpp"
-  "${flatbuffers_SOURCE_DIR}/src/idl_gen_text.cpp"
-  "${flatbuffers_SOURCE_DIR}/src/reflection.cpp"
-  "${flatbuffers_SOURCE_DIR}/src/util.cpp")
-target_include_directories(flatbuffers BEFORE PUBLIC "${flatbuffers_SOURCE_DIR}/include")
-target_compile_definitions(flatbuffers PUBLIC FLATBUFFERS_LOCALE_INDEPENDENT=0)
+tdm_headers(flatbuffers "${flatbuffers_SOURCE_DIR}/include")
+target_compile_definitions(flatbuffers INTERFACE FLATBUFFERS_LOCALE_INDEPENDENT=0)
 
 # Aware uses Avahi directly on Linux; no DNS-SD compatibility library is needed.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

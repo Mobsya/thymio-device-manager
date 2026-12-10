@@ -44,20 +44,18 @@ public:
     template <typename CB>
     void read_message(CB handle) {
         auto that = this->shared_from_this();
-
-
         auto cb = boost::asio::bind_executor(
             m_strand,
             [that, handle = std::move(handle)](boost::system::error_code ec, std::size_t bytes_transferred) mutable {
-                if(ec) {
-                    mLogError("read_message :{}", ec.message());
-                    return;
-                }
+                if(ec)
+                    return handle(ec, fb_message_ptr{});
                 std::vector<uint8_t> buf(boost::asio::buffers_begin(that->m_buffer.data()),
                                          boost::asio::buffers_begin(that->m_buffer.data()) + bytes_transferred);
-                fb_message_ptr msg(std::move(buf));
-                handle(ec, std::move(msg));
                 that->m_buffer.consume(bytes_transferred);
+                auto msg = fb_message_ptr::verify(std::move(buf));
+                if(!msg)
+                    ec = boost::system::errc::make_error_code(boost::system::errc::bad_message);
+                handle(ec, std::move(msg));
             });
         m_socket.async_read(m_buffer, std::move(cb));
     }
@@ -70,6 +68,7 @@ public:
         m_socket.async_write(boost::asio::buffer(buffer.data(), buffer.size()), std::move(cb));
     }
     void start() {
+        m_socket.read_message_max(tdm::maxAppEndPointMessageSize);
         m_socket.binary(true);
         auto that = this->shared_from_this();
         auto cb = boost::asio::bind_executor(
@@ -101,7 +100,7 @@ public:
     void read_message(CB handle) {
         auto that = this->shared_from_this();
         auto cb = boost::asio::bind_executor(
-            m_strand, [that, handle = std::move(handle)](boost::system::error_code ec, fb_message_ptr&& msg) {
+            m_strand, [that, handle = std::move(handle)](boost::system::error_code ec, fb_message_ptr&& msg) mutable {
                 handle(ec, std::move(msg));
             });
         mobsya::async_read_flatbuffers_message(m_socket, std::move(cb));
@@ -166,7 +165,15 @@ public:
 
     template <typename CB>
     void read_message(CB&& handle) {
-        base::read_message(std::forward<CB>(handle));
+        base::read_message([this, handle = std::forward<CB>(handle)](boost::system::error_code ec,
+                                                                     fb_message_ptr&& msg) mutable {
+            if(ec) {
+                boost::system::error_code ignored;
+                this->tcp_socket().close(ignored);
+                m_pings_timer.cancel();
+            }
+            handle(ec, std::move(msg));
+        });
     }
 
     void read_message() {

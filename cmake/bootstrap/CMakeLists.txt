@@ -17,18 +17,13 @@ foreach(name IN ITEMS boost openssl)
 endforeach()
 
 set(host_args)
-if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-  # The pinned flatc has unused variables in its Rust generator. Newer GCC
-  # diagnoses these, and flatc's own -Werror would stop the bootstrap build.
-  list(APPEND host_args "-DCMAKE_CXX_FLAGS=-Wno-error=unused-but-set-variable")
-endif()
 if(APPLE)
   list(APPEND host_args "-DCMAKE_OSX_ARCHITECTURES=${CMAKE_HOST_SYSTEM_PROCESSOR}")
 endif()
 ExternalProject_Add(build_flatc
   SOURCE_DIR "${flatbuffers_SOURCE_DIR}" DOWNLOAD_COMMAND "" UPDATE_COMMAND ""
   CMAKE_GENERATOR Ninja
-  CMAKE_ARGS -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+  CMAKE_ARGS -DCMAKE_BUILD_TYPE=Release
     -DFLATBUFFERS_BUILD_TESTS=OFF -DFLATBUFFERS_BUILD_FLATLIB=OFF -DFLATBUFFERS_BUILD_FLATHASH=OFF
     -DFLATBUFFERS_BUILD_FLATC=ON -DFLATBUFFERS_INSTALL=ON "-DCMAKE_INSTALL_PREFIX=${TDM_DEPS_PREFIX}/host" ${host_args}
   BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --config Release --target flatc

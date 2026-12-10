@@ -3,7 +3,10 @@
 The standalone executable preserves TDM protocol version 1, the original
 FlatBuffers schema, discovery identifiers, single-instance lock and command-line
 behavior. No public C++ SDK is installed. Client applications can continue using
-their existing TDM bindings.
+their existing TDM bindings. Both TCP and WebSocket verify each incoming message,
+including embedded FlexBuffers. An invalid message or one larger than 102,400
+bytes closes that client's connection. The limit covers the complete serialized
+message, including all WebSocket fragments.
 
 TDM checks for firmware and downloads images asynchronously from `https://www.thymio.org`.
 Both requests verify the server hostname and certificate chain. Linux uses the distribution
