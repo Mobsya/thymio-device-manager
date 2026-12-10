@@ -1,8 +1,10 @@
 #include <aseba/thymio-device-manager/usbacceptor.h>
+#include <array>
 #include <chrono>
 #include <cstdlib>
 #include <iostream>
 #include <string_view>
+#include <utility>
 
 namespace {
 int init_error = LIBUSB_ERROR_OTHER;
@@ -13,9 +15,56 @@ int lists_freed = 0;
 libusb_device* empty_list[] = {nullptr};
 std::atomic<int> event_calls{0};
 int context_storage;
+libusb_transfer* submitted_transfer = nullptr;
 
 libusb_context* expected_context() {
     return reinterpret_cast<libusb_context*>(&context_storage);
+}
+
+class test_usb_device : public mobsya::usb_device {
+public:
+    using usb_device::usb_device;
+    std::size_t read_buffer_count() const { return get_implementation().buffers_pool.size(); }
+};
+
+bool check_transfer_failure(libusb_transfer_status status, libusb_error expected_error) {
+    boost::asio::io_context io;
+    test_usb_device device(io);
+    const std::array<unsigned char, 4> original{1, 2, 3, 4};
+    for(bool read : {true, false}) {
+        auto bytes = original;
+        int calls = 0;
+        boost::system::error_code error;
+        std::size_t transferred = bytes.size();
+        auto handler = [&](boost::system::error_code ec, std::size_t size) {
+            ++calls;
+            error = ec;
+            transferred = size;
+        };
+        if(read)
+            device.async_read_some(boost::asio::buffer(bytes), std::move(handler));
+        else
+            device.async_write_some(boost::asio::buffer(std::as_const(bytes)), std::move(handler));
+
+        auto* transfer = std::exchange(submitted_transfer, nullptr);
+        if(!transfer) {
+            std::cerr << "USB transfer was not submitted\n";
+            return false;
+        }
+        const auto buffers_in_flight = device.read_buffer_count();
+        transfer->status = status;
+        transfer->callback(transfer);
+        const bool completed_inline = calls != 0;
+        io.restart();
+        io.run();
+        if(completed_inline || calls != 1 || error != mobsya::usb::make_error_code(expected_error) ||
+           transferred != 0 || bytes != original || buffers_in_flight != (read ? 1u : 0u) ||
+           device.read_buffer_count() != 0) {
+            std::cerr << "Incorrect USB " << (read ? "read" : "write") << " completion for status " << status << '\n';
+            return false;
+        }
+    }
+    return true;
 }
 }
 
@@ -59,7 +108,18 @@ extern "C" void __wrap_libusb_free_device_list(libusb_device** list, int) {
     ++lists_freed;
 }
 
+extern "C" int __wrap_libusb_submit_transfer(libusb_transfer* transfer) {
+    submitted_transfer = transfer;
+    return LIBUSB_SUCCESS;
+}
+
 int main(int argc, char** argv) {
+    if(argc == 2 && std::string_view(argv[1]) == "--transfer-errors") {
+        init_error = LIBUSB_SUCCESS;
+        const bool removed = check_transfer_failure(LIBUSB_TRANSFER_NO_DEVICE, LIBUSB_ERROR_NO_DEVICE);
+        const bool cancelled = check_transfer_failure(LIBUSB_TRANSFER_CANCELLED, LIBUSB_ERROR_INTERRUPTED);
+        return removed && cancelled ? 0 : 1;
+    }
     if(argc == 2 && std::string_view(argv[1]) == "--enumeration") {
         init_error = LIBUSB_SUCCESS;
         boost::asio::io_context io;

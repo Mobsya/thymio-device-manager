@@ -22,11 +22,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     "LINKER:--wrap=libusb_init_context"
     "LINKER:--wrap=libusb_get_device_list"
     "LINKER:--wrap=libusb_free_device_list"
+    "LINKER:--wrap=libusb_submit_transfer"
     "LINKER:--wrap=libusb_exit"
     "LINKER:--wrap=libusb_handle_events_timeout")
   add_test(NAME usb-init-failure COMMAND tst_usb_context)
   add_test(NAME usb-enumeration-retry COMMAND tst_usb_context --enumeration)
-  set_tests_properties(usb-init-failure usb-enumeration-retry PROPERTIES TIMEOUT 10)
+  add_test(NAME usb-transfer-errors COMMAND tst_usb_context --transfer-errors)
+  set_tests_properties(usb-init-failure usb-enumeration-retry usb-transfer-errors PROPERTIES TIMEOUT 10)
 endif()
 
 add_executable(firmware-probe firmware_probe.cpp)

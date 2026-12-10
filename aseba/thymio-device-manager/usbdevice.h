@@ -487,7 +487,10 @@ void usb_device::async_transfer_some(const BufferSequence& buffers, CompletionHa
         }
         boost::system::error_code ec;
         if(transfer->status != LIBUSB_TRANSFER_COMPLETED) {
-            detail::release(impl, transfer->buffer);
+            if constexpr(TransferDirection::value) {
+                // Only reads allocate a staging buffer. Writes borrow the caller's buffer.
+                detail::release(impl, transfer->buffer);
+            }
             ec = usb::make_error_code_from_transfer(transfer->status);
         }
 
