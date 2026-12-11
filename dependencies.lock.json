@@ -45,10 +45,10 @@
       "kind": "archive"
     },
     "pugixml": {
-      "url": "https://codeload.github.com/zeux/pugixml/tar.gz/fdf02957533645069bbea7cd2ed85a3014b42cf3",
-      "revision": "fdf02957533645069bbea7cd2ed85a3014b42cf3",
-      "file": "pugixml.tar.gz",
-      "sha256": "cad9cf37ec54bb98b40afc03cd5e2fdc78682fe0f235fd02c575d9b4d9443b83",
+      "url": "https://github.com/zeux/pugixml/releases/download/v1.16/pugixml-1.16.tar.gz",
+      "revision": "1.16",
+      "file": "pugixml-1.16.tar.gz",
+      "sha256": "4cee1ca4aad395170f4c7a07824f3bdd41f28316c6e1e1090a1425b278ec0b4b",
       "kind": "archive"
     },
     "range_v3": {
