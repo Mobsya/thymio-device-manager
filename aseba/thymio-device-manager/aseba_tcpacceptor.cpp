@@ -1,4 +1,5 @@
 #include "aseba_tcpacceptor.h"
+#include <fmt/ostream.h>
 #include <iostream>
 #include <regex>
 #include "aseba_endpoint.h"
@@ -117,7 +118,7 @@ void aseba_tcp_acceptor::do_accept_contact(aware::contact contact) {
         std::unique_lock<std::mutex> _(m_endpoints_mutex);
         auto it = m_connected_endpoints.find(key);
         if(it != std::end(m_connected_endpoints) && !it->second.expired()) {
-            mLogTrace("[tcp] {} already connected", contact.endpoint());
+            mLogTrace("[tcp] {} already connected", fmt::streamed(contact.endpoint()));
             boost::asio::post(m_iocontext, boost::bind(&aseba_tcp_acceptor::do_accept, this));
             return;
         }
@@ -150,14 +151,14 @@ void aseba_tcp_acceptor::do_accept_contact(aware::contact contact) {
                 std::unique_lock<std::mutex> _(m_endpoints_mutex);
                 auto it = m_connected_endpoints.find(key);
                 if(it != std::end(m_connected_endpoints) && !it->second.expired()) {
-                    mLogTrace("[tcp] {} already connected", contact.endpoint());
+                    mLogTrace("[tcp] {} already connected", fmt::streamed(contact.endpoint()));
                     boost::asio::post(m_iocontext, [this] { this->accept(); });
                     return;
                 }
                 m_connected_endpoints[key] = session;
             }
             mLogInfo("[tcp] New aseba node connected: {} on {} (protocol version : {}, type : {})", contact.name(),
-                     contact.endpoint(), protocol_version, type_str);
+                     fmt::streamed(contact.endpoint()), protocol_version, type_str);
 
             auto it = properties.find("type");
             if(it != std::end(properties)) {

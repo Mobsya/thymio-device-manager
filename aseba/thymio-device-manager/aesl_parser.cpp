@@ -87,7 +87,7 @@ tl::expected<aesl_parser, pugi::xml_parse_status> load_aesl(std::string_view dat
     pugi::xml_document doc;
     auto res = doc.load_buffer(data.data(), data.size(), pugi::parse_default, pugi::encoding_utf8);
     if(!res) {
-        mLogError(res.description());
+        mLogError("{}", res.description());
         return tl::make_unexpected(res.status);
     }
     return aesl_parser(std::move(doc));

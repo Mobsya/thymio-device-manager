@@ -46,7 +46,7 @@ void serial_server::accept() {
     auto session = aseba_endpoint::create_for_serial(m_io_ctx);
     m_acceptor.accept_async(session->serial(), [session, this](boost::system::error_code ec) {
         if(ec) {
-            mLogError("system_error: %s", ec.message());
+            mLogError("system_error: {}", ec.message());
         }
         mLogInfo("New Aseba endpoint over USB device connected");
         usb_serial_port& d = session->serial();

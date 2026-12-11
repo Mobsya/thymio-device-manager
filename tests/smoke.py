@@ -14,6 +14,9 @@ def main():
     binary, probe = map(lambda x: str(Path(x).resolve()), sys.argv[1:3])
     result = subprocess.run([binary, '--help'], capture_output=True, text=True, timeout=10)
     assert result.returncode == 1 and 'allow-remote-connections' in result.stdout, result
+    invalid = subprocess.run([binary, '--unknown-option'], capture_output=True, text=True, timeout=10)
+    assert invalid.returncode == 1, invalid
+    assert 'invalid command line arguments' in invalid.stdout and '--unknown-option' in invalid.stdout, invalid
     for port in [8596, 8597]:
         with socket.socket() as connection:
             assert connection.connect_ex(('127.0.0.1', port)) != 0, f'Port {port} already in use; stop the existing TDM before testing'

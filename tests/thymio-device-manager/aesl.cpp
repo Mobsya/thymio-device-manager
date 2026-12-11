@@ -19,7 +19,7 @@ TEST_CASE("Aesl can be parsed", "[aesl]") {
 TEST_CASE("constants", "[aesl]") {
 
     SECTION("required fields for constants") {
-        std::string test_template = R"(
+        static constexpr char test_template[] = R"(
                        <!DOCTYPE aesl-source> <network>{}
                        </network>)";
 
@@ -48,7 +48,7 @@ TEST_CASE("constants", "[aesl]") {
     }
 
     SECTION("valid constants") {
-        std::string test_template = R"(
+        static constexpr char test_template[] = R"(
                        <!DOCTYPE aesl-source>
                        <network><constant name="ok" value="1"/>
                                 <constant name="test" value="{}"/>
@@ -77,7 +77,7 @@ TEST_CASE("constants", "[aesl]") {
 TEST_CASE("events", "[aesl]") {
 
     SECTION("required fields for events") {
-        std::string test_template = R"(
+        static constexpr char test_template[] = R"(
                        <!DOCTYPE aesl-source> <network>{}
                        </network>)";
 
@@ -107,7 +107,7 @@ TEST_CASE("events", "[aesl]") {
     }
 
     SECTION("valid events") {
-        std::string test_template = R"(
+        static constexpr char test_template[] = R"(
                        <!DOCTYPE aesl-source>
                        <network><event name="ok" size="1"/>
                                 <event name="test" size="{}"/>
@@ -115,7 +115,7 @@ TEST_CASE("events", "[aesl]") {
         auto [input, expected] = GENERATE(table<std::string, bool>({
             {"0", true},                                                // ok
             {"-1", false},                                              // to small
-            {fmt::format("{}", ASEBA_MAX_EVENT_ARG_COUNT), true},       // ok
+            {fmt::format("{}", fmt::underlying(ASEBA_MAX_EVENT_ARG_COUNT)), true}, // ok
             {fmt::format("{}", ASEBA_MAX_EVENT_ARG_COUNT + 1), false},  // to big
             {"aaa", false},                                             // NaN
             {"0.1", false}                                              // NaN
@@ -133,7 +133,7 @@ TEST_CASE("events", "[aesl]") {
 TEST_CASE("nodes", "[aesl]") {
 
     SECTION("required fields for nodes") {
-        std::string test_template = R"(
+        static constexpr char test_template[] = R"(
                        <!DOCTYPE aesl-source> <network>{}
                        </network>)";
 

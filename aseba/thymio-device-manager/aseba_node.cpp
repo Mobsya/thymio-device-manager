@@ -4,6 +4,7 @@
 #include <aseba/common/utils/utils.h>
 #include <aseba/compiler/compiler.h>
 #include <fmt/format.h>
+#include <fmt/ostream.h>
 #include "aesl_parser.h"
 #include "group.h"
 #include "aseba_property.h"
@@ -785,7 +786,7 @@ void aseba_node::set_variables(uint16_t start, const std::vector<int16_t>& data,
                        data_it + count)) {
             std::copy(data_it, data_it + count, std::begin(var.value) + var_start);
             vars.insert(std::pair{var.name, detail::aseba_variable_from_range(var.value)});
-            mLogTrace("Variable changed {} : {}", var.name, detail::aseba_variable_from_range(var.value));
+            mLogTrace("Variable changed {} : {}", var.name, fmt::streamed(detail::aseba_variable_from_range(var.value)));
             if(var.name == "_fwversion" && m_firmware_version != var.value[0]) {
                 m_firmware_version = var.value[0];
                 set_status(m_status);
@@ -829,7 +830,7 @@ void aseba_node::schedule_variables_update(std::chrono::steady_clock::duration d
 }
 
 void aseba_node::on_device_info(const Aseba::DeviceInfo& info) {
-    mLogTrace("Got info for {} [{} : {}]", native_id(), info.info, info.data.size());
+    mLogTrace("Got info for {} [{} : {}]", native_id(), fmt::underlying(info.info), info.data.size());
     if(info.info == DEVICE_INFO_UUID) {
         // see request_device_info
         m_resend_timer.cancel();

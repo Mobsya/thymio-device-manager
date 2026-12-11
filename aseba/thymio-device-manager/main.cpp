@@ -187,11 +187,11 @@ int main(int argc, char** argv) {
     } catch(std::exception& e) {
         mLogError("Exception thrown: {}", e.what());
         std::exit(1);
-    } catch(boost::exception&) {
-        mLogError("Exception thrown: {}");
+    } catch(const boost::exception& e) {
+        mLogError("Exception thrown: {}", boost::diagnostic_information(e));
         std::exit(1);
     } catch(...) {
-        mLogError("Exception thrown: {}");
+        mLogError("Unknown exception thrown");
         std::exit(1);
     }
     return 1;

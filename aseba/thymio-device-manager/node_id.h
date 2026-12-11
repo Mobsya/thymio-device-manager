@@ -2,7 +2,7 @@
 #include <boost/container_hash/hash.hpp>
 #include <boost/uuid/uuid.hpp>
 #include <boost/uuid/uuid_generators.hpp>
-#include <boost/uuid/uuid_io.hpp>  //for fmt
+#include <boost/uuid/uuid_io.hpp>
 #include <aseba/flatbuffers/thymio_generated.h>
 #include <cstring>
 
@@ -11,6 +11,9 @@ class node_id : public boost::uuids::uuid {
 public:
     node_id() = default;
     node_id(const boost::uuids::uuid& id) : uuid(id) {}
+    friend std::string format_as(const node_id& id) {
+        return boost::uuids::to_string(id);
+    }
     node_id(const mobsya::fb::NodeId* const id) {
         const flatbuffers::Vector<uint8_t>* d = id->id();
         if(d->size() == 16)

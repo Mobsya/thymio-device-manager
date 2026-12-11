@@ -1,8 +1,8 @@
 #pragma once
 #include <fmt/format.h>
-#include <fmt/printf.h>
-#include <fmt/ostream.h>
 #include <spdlog/spdlog.h>
+#include <iterator>
+#include <utility>
 
 namespace mobsya {
 
@@ -13,9 +13,15 @@ extern std::string get_last_win32_error_string();
 extern std::shared_ptr<spdlog::logger> logger;
 extern std::string log_filename(const char* path);
 template <typename... Args>
-void log(spdlog::level::level_enum level, const char* file, int line, const char* message, Args... args) {
-    mobsya::logger->log(
-        level, fmt::format("{}@L{}:\t{}", mobsya::log_filename(file), line, fmt::format(message, args...)).c_str());
+void log(spdlog::level::level_enum level, const char* file, int line, fmt::format_string<Args...> message,
+         Args&&... args) {
+    if(!logger->should_log(level))
+        return;
+    fmt::memory_buffer buffer;
+    auto out = std::back_inserter(buffer);
+    fmt::format_to(out, "{}@L{}:\t", log_filename(file), line);
+    fmt::format_to(out, message, std::forward<Args>(args)...);
+    logger->log(level, spdlog::string_view_t(buffer.data(), buffer.size()));
 }
 
 void setLogLevel(spdlog::level::level_enum level);

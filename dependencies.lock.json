@@ -24,10 +24,10 @@
       "kind": "archive"
     },
     "fmt": {
-      "url": "https://codeload.github.com/fmtlib/fmt/tar.gz/7512a55aa3ae309587ca89668ef9ec4074a51a1f",
-      "revision": "7512a55aa3ae309587ca89668ef9ec4074a51a1f",
-      "file": "fmt.tar.gz",
-      "sha256": "a4285773752d666b6b42aefa2eaa0c18b9c140c05f4ea3277b03d0a8f38d369d",
+      "url": "https://codeload.github.com/fmtlib/fmt/tar.gz/refs/tags/12.2.1",
+      "revision": "12.2.1",
+      "file": "fmt-12.2.1.tar.gz",
+      "sha256": "449374d74f31b67796dece454d59b93e6f1538efcce0e9ac78000c98142c139e",
       "kind": "archive"
     },
     "libusb": {
@@ -59,10 +59,10 @@
       "kind": "archive"
     },
     "spdlog": {
-      "url": "https://codeload.github.com/gabime/spdlog/tar.gz/a7148b718ea2fabb8387cb90aee9bf448da63e65",
-      "revision": "a7148b718ea2fabb8387cb90aee9bf448da63e65",
-      "file": "spdlog.tar.gz",
-      "sha256": "c85af153ad14cf26e32396ba4d19d2371b16f99151f23aa3189e99e161813cdb",
+      "url": "https://codeload.github.com/gabime/spdlog/tar.gz/refs/tags/v1.17.0",
+      "revision": "1.17.0",
+      "file": "spdlog-1.17.0.tar.gz",
+      "sha256": "d8862955c6d74e5846b3f580b1605d2428b11d97a410d86e2fb13e857cd3a744",
       "kind": "archive"
     },
     "boost": {

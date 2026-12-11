@@ -10,7 +10,7 @@
 
 auto get_logger() {
 #ifdef _WIN32
-    // This spdlog version's color sink uses WriteConsole, which cannot write to pipes or files.
+    // Select the plain sink for redirected stdout.
     DWORD console_mode = 0;
     auto log = ::GetConsoleMode(::GetStdHandle(STD_OUTPUT_HANDLE), &console_mode)
                    ? spdlog::stdout_color_mt("console")

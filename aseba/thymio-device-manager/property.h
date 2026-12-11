@@ -362,12 +362,8 @@ public:
 
 using property = basic_property<detail::types<char>>;
 
-}  // namespace mobsya
-
-
 template <typename types>
-std::ostream& operator<<(std::ostream& os, const mobsya::basic_property<types>& p) {
-    using namespace mobsya;
+std::ostream& operator<<(std::ostream& os, const basic_property<types>& p) {
     variant_ns::visit(
         overloaded{[&os](const variant_ns::monostate&) { os << "null"; },
                    [&os](const typename basic_property<types>::bool_t& e) { os << (e ? "true" : "false"); },
@@ -399,3 +395,5 @@ std::ostream& operator<<(std::ostream& os, const mobsya::basic_property<types>& 
         p.value);
     return os;
 }
+
+}  // namespace mobsya
