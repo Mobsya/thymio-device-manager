@@ -14,7 +14,7 @@ int main(int argc, char** argv) {
         if(argc != 6 && argc != 7) throw std::runtime_error("expected host, port, CA file or system, scenario, port file");
         std::string scenario = argv[4];
         mobsya::firmware_server server{argv[1], argv[2]};
-        if(scenario == "timeout") server.timeout = 500ms;
+        if(scenario == "timeout") server.timeout = 2s;
         asio::io_context io;
         std::unique_ptr<asio::ssl::context> tls;
         if(std::string(argv[3]) != "system") {
@@ -31,7 +31,7 @@ int main(int argc, char** argv) {
         }
         asio::steady_timer timer(io);
         if(scenario == "cancel") {
-            timer.expires_after(250ms);
+            timer.expires_after(2s);
             timer.async_wait([&](auto ec) { if(!ec) service.stop(); });
         }
 

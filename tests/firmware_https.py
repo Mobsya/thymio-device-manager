@@ -7,8 +7,8 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
 
+LOOPBACK = '127.0.0.1'
 MANIFEST = '/update/Thymio2-firmware-meta.xml'
 IMAGE = '/update/fixture.hex'
 HEX = b':0100000001FE\n:00000001FF\n'
@@ -24,14 +24,16 @@ def certificates(openssl, root):
         '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign')
     run('req', '-new', '-newkey', 'rsa:2048', '-nodes', '-keyout', 'server.key', '-out', 'server.csr',
         '-subj', '/CN=localhost', '-config', config)
-    (root / 'server.ext').write_text('subjectAltName=DNS:localhost\nextendedKeyUsage=serverAuth\n')
-    run('x509', '-req', '-in', 'server.csr', '-CA', 'ca.pem', '-CAkey', 'ca.key', '-set_serial', '2',
-        '-days', '2', '-extfile', 'server.ext', '-out', 'server.pem')
+    for serial, cert, san in [('2', 'server.pem', f'IP:{LOOPBACK}'), ('3', 'wrong-host.pem', 'DNS:localhost')]:
+        (root / 'server.ext').write_text(f'subjectAltName={san}\nextendedKeyUsage=serverAuth\n')
+        run('x509', '-req', '-in', 'server.csr', '-CA', 'ca.pem', '-CAkey', 'ca.key', '-set_serial', serial,
+            '-days', '2', '-extfile', 'server.ext', '-out', cert)
 
 
 def exercise(probe, protocol, root, case, mode, expected_paths):
     paths = []
     protocol_checks = []
+    probe_finished = threading.Event()
     port_file = root / 'port'
     port_file.unlink(missing_ok=True)
 
@@ -47,10 +49,12 @@ def exercise(probe, protocol, root, case, mode, expected_paths):
                     protocol_checks.append(subprocess.run([protocol, 'tcp', port_file.read_text()],
                                                           capture_output=True, timeout=6).returncode)
                 if case in ('cancel', 'timeout'):
-                    time.sleep(1)
+                    # Hold the manifest until the probe observes cancellation or its deadline.
+                    probe_finished.wait()
+                    return
                 target = IMAGE
                 if case == 'absolute':
-                    target = 'https://localhost:' + str(self.server.server_port) + IMAGE
+                    target = f'https://{LOOPBACK}:{self.server.server_port}{IMAGE}'
                 elif case == 'cross-host':
                     target = 'https://example.invalid' + IMAGE
                 body = f'<firmware version="14" url="{target}"/>'.encode()
@@ -83,16 +87,16 @@ def exercise(probe, protocol, root, case, mode, expected_paths):
             except (BrokenPipeError, ConnectionResetError, ssl.SSLError):
                 pass
 
-    with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server:
+    with ThreadingHTTPServer((LOOPBACK, 0), Handler) as server:
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        tls.load_cert_chain(root / 'server.pem', root / 'server.key')
+        cert = 'wrong-host.pem' if case == 'wrong-host' else 'server.pem'
+        tls.load_cert_chain(root / cert, root / 'server.key')
         server.socket = tls.wrap_socket(server.socket, server_side=True)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            host = '127.0.0.1' if case == 'wrong-host' else 'localhost'
             ca = 'system' if case == 'untrusted' else str(root / 'ca.pem')
-            args = [probe, host, str(server.server_port), ca, mode, port_file]
+            args = [probe, LOOPBACK, str(server.server_port), ca, mode, port_file]
             if sys.platform == 'darwin' and case in ('unplug', 'node-failure'):
                 master, slave = os.openpty()
                 try:
@@ -103,6 +107,7 @@ def exercise(probe, protocol, root, case, mode, expected_paths):
             else:
                 subprocess.run(args, check=True, timeout=30)
         finally:
+            probe_finished.set()
             server.shutdown()
             thread.join()
     assert paths == expected_paths, (case, paths)
