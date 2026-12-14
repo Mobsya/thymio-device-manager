@@ -23,12 +23,27 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     "LINKER:--wrap=libusb_get_device_list"
     "LINKER:--wrap=libusb_free_device_list"
     "LINKER:--wrap=libusb_submit_transfer"
+    "LINKER:--wrap=libusb_clear_halt"
+    "LINKER:--wrap=libusb_open"
+    "LINKER:--wrap=libusb_close"
+    "LINKER:--wrap=libusb_reset_device"
+    "LINKER:--wrap=libusb_kernel_driver_active"
+    "LINKER:--wrap=libusb_claim_interface"
+    "LINKER:--wrap=libusb_get_device_descriptor"
+    "LINKER:--wrap=libusb_ref_device"
+    "LINKER:--wrap=libusb_unref_device"
+    "LINKER:--wrap=libusb_get_active_config_descriptor"
+    "LINKER:--wrap=libusb_free_config_descriptor"
+    "LINKER:--wrap=libusb_control_transfer"
     "LINKER:--wrap=libusb_exit"
     "LINKER:--wrap=libusb_handle_events_timeout")
   add_test(NAME usb-init-failure COMMAND tst_usb_context)
   add_test(NAME usb-enumeration-retry COMMAND tst_usb_context --enumeration)
   add_test(NAME usb-transfer-errors COMMAND tst_usb_context --transfer-errors)
-  set_tests_properties(usb-init-failure usb-enumeration-retry usb-transfer-errors PROPERTIES TIMEOUT 10)
+  add_test(NAME usb-wireless-discovery COMMAND tst_usb_context --wireless-discovery)
+  add_test(NAME usb-hotplug-access COMMAND tst_usb_context --hotplug-access)
+  set_tests_properties(usb-init-failure usb-enumeration-retry usb-transfer-errors
+    usb-wireless-discovery usb-hotplug-access PROPERTIES TIMEOUT 10)
 endif()
 
 add_executable(firmware-probe firmware_probe.cpp)

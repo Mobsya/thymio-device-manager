@@ -1,6 +1,7 @@
 #pragma once
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <chrono>
 #include <boost/asio/post.hpp>
 #include <boost/asio/io_context.hpp>
@@ -231,6 +232,12 @@ private:
     struct {
         uint16_t variables{0}, events{0}, functions{0};
     } m_description_message_counter;
+    std::optional<int16_t> m_requested_fragment;
+    unsigned m_fragment_retries = 0;
+#ifdef MOBSYA_TDM_ENABLE_USB
+    std::vector<uint8_t> m_discovery_uuid;
+    std::optional<std::chrono::steady_clock::time_point> m_recovery_deadline;
+#endif
     Aseba::BytecodeVector m_bytecode;
     breakpoints m_breakpoints;
     boost::asio::io_context& m_io_ctx;

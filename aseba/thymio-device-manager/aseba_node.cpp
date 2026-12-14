@@ -694,7 +694,16 @@ void aseba_node::request_variables() {
 }
 
 void aseba_node::request_variable_values(variable_iterator first, variable_iterator last) {
-    constexpr unsigned max_words = ASEBA_MAX_EVENT_ARG_COUNT - 2;
+    unsigned max_words = ASEBA_MAX_EVENT_ARG_COUNT - 2;
+#ifdef MOBSYA_TDM_ENABLE_USB
+    if(auto ep = endpoint(); ep && ep->is_wireless()) {
+        // Six header bytes, two for the starting index, then 16-bit words.
+        // Leave room for a short USB packet to terminate each response.
+        const unsigned packet = ep->usb().read_channel_chunk_size();
+        if(packet > 10)
+            max_words = std::min(max_words, (packet - 9) / 2);
+    }
+#endif
     std::vector<std::shared_ptr<Aseba::Message>> messages;
     while(first != last) {
         unsigned start = first->start;
@@ -832,6 +841,15 @@ void aseba_node::schedule_variables_update(std::chrono::steady_clock::duration d
 void aseba_node::on_device_info(const Aseba::DeviceInfo& info) {
     mLogTrace("Got info for {} [{} : {}]", native_id(), fmt::underlying(info.info), info.data.size());
     if(info.info == DEVICE_INFO_UUID) {
+#ifdef MOBSYA_TDM_ENABLE_USB
+        // An identity read during discovery must never make the node available
+        // or assign a UUID to a robot that has none.
+        if(m_requested_fragment && is_wirelessly_connected()) {
+            if(info.data.size() == 16 && std::any_of(info.data.begin(), info.data.end(), [](auto b) { return b != 0; }))
+                m_discovery_uuid = info.data;
+            return;
+        }
+#endif
         // see request_device_info
         m_resend_timer.cancel();
 
@@ -960,6 +978,15 @@ void aseba_node::handle_description_messages(const Aseba::Message& msg) {
     Aseba::TargetDescription& desc = m_description;
     auto& counter = m_description_message_counter;
 
+    if(m_requested_fragment && is_wirelessly_connected()) {
+        const auto expected = *m_requested_fragment < 0 ? ASEBA_MESSAGE_DESCRIPTION :
+            counter.variables < desc.namedVariables.size() ? ASEBA_MESSAGE_NAMED_VARIABLE_DESCRIPTION :
+            counter.events < desc.localEvents.size() ? ASEBA_MESSAGE_LOCAL_EVENT_DESCRIPTION :
+                                                      ASEBA_MESSAGE_NATIVE_FUNCTION_DESCRIPTION;
+        if(msg.type != expected)
+            return;
+    }
+
     const auto safe_description_update = [](auto&& description, auto& list, uint16_t& counter) {
         if(counter >= list.size())
             return;
@@ -1001,8 +1028,10 @@ void aseba_node::handle_description_messages(const Aseba::Message& msg) {
     if(!ready && m_protocol_version >= 8) {
         request_next_description_fragment();
     }
-    if(ready)
+    if(ready) {
+        m_requested_fragment.reset();
         on_description_received();
+    }
 }
 
 void aseba_node::request_next_description_fragment() {
@@ -1010,6 +1039,13 @@ void aseba_node::request_next_description_fragment() {
     int16_t fragment = -1;
     if(m_description.protocolVersion > 0) {  // Description received
         fragment = counter.variables + counter.functions + counter.events;
+    }
+    if(auto ep = endpoint(); !ep || ep->m_resyncing_description || ep->m_device_disconnected ||
+       ep->find_node(m_id).get() != this)
+        return;
+    if(m_requested_fragment != fragment) {
+        m_requested_fragment = fragment;
+        m_fragment_retries = 0;
     }
     write_message(std::make_unique<Aseba::GetNodeDescriptionFragment>(fragment, m_id));
 

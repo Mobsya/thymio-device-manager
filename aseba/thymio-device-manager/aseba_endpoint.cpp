@@ -10,6 +10,7 @@
 #endif
 #ifdef MOBSYA_TDM_ENABLE_USB
 #    include "usbacceptor.h"
+#    include "wireless_discovery_sync.h"
 #endif
 #include "aseba_tcpacceptor.h"
 
@@ -71,7 +72,7 @@ void aseba_endpoint::start() {
     auto& registery = boost::asio::use_service<aseba_node_registery>(m_io_context);
     registery.register_endpoint(shared_from_this());
 
-    if(is_usb()) {
+    if(is_usb() || is_wireless()) {
         // An OS handle can remain open after unplug. Match the discovery backend's removal event too.
         std::weak_ptr<aseba_endpoint> weak = shared_from_this();
 #ifdef MOBSYA_TDM_ENABLE_USB
@@ -175,6 +176,10 @@ void aseba_endpoint::emit_events(const group::properties_map& map, write_callbac
 
 
 void aseba_endpoint::read_aseba_message() {
+#ifdef MOBSYA_TDM_ENABLE_USB
+    if(is_wireless())
+        usb().set_discovery_read_timeout(m_nodes.size() == 1 && m_nodes.begin()->second.node->m_requested_fragment.has_value());
+#endif
     auto that = shared_from_this();
     auto cb =
         boost::asio::bind_executor(m_strand, [that](boost::system::error_code ec, std::shared_ptr<Aseba::Message> msg) {
@@ -189,6 +194,15 @@ void aseba_endpoint::read_aseba_message() {
 
 void aseba_endpoint::handle_read(boost::system::error_code ec, std::shared_ptr<Aseba::Message> msg) {
     if(ec || !msg) {
+#ifdef MOBSYA_TDM_ENABLE_USB
+        if((ec == usb::make_error_code(LIBUSB_ERROR_OVERFLOW) || ec == usb::make_error_code(LIBUSB_ERROR_TIMEOUT) ||
+            (!ec && !msg)) &&
+           is_wireless() && m_nodes.size() == 1 && m_nodes.begin()->second.node->m_requested_fragment) {
+            if(recover_discovery(ec))
+                return;
+            if(!ec) ec = boost::system::errc::make_error_code(boost::system::errc::protocol_error);
+        }
+#endif
         if(ec) m_device_disconnected = true;
         if(!ec && !msg && !m_upgrading_firmware)
             read_aseba_message();
@@ -219,6 +233,10 @@ void aseba_endpoint::handle_read(boost::system::error_code ec, std::shared_ptr<A
                  .first;
         node = it->second.node;
         if(msg->type == ASEBA_MESSAGE_NODE_PRESENT) {
+#ifdef MOBSYA_TDM_ENABLE_USB
+            if(is_wireless() && protocol_version >= 9)
+                write_message(std::make_shared<Aseba::GetDeviceInfo>(node_id, DEVICE_INFO_UUID));
+#endif
             node->get_description();
             read_aseba_message();
             return;
@@ -233,6 +251,79 @@ void aseba_endpoint::handle_read(boost::system::error_code ec, std::shared_ptr<A
         return;
     read_aseba_message();
 }
+
+#ifdef MOBSYA_TDM_ENABLE_USB
+bool aseba_endpoint::recover_discovery(boost::system::error_code cause) {
+    if(m_device_disconnected || is_rebooting())
+        return false;
+    auto node = m_nodes.begin()->second.node;
+    node->m_resend_timer.cancel();
+    const auto fragment = *node->m_requested_fragment;
+    const auto now = std::chrono::steady_clock::now();
+    if(!node->m_recovery_deadline)
+        node->m_recovery_deadline = now + std::chrono::minutes(3);
+    if(++node->m_fragment_retries > 12 || now >= *node->m_recovery_deadline) {
+        mLogError("Wireless discovery exhausted retries at node {} fragment {}", node->native_id(), fragment);
+        return false;
+    }
+    m_resyncing_description = true;
+    mLogWarn("Wireless node {} fragment {}: {}, retry {}", node->native_id(), fragment,
+             cause ? cause.message() : "invalid frame", node->m_fragment_retries);
+    sync_discovery(node, node->m_fragment_retries > 1 && !node->m_discovery_uuid.empty());
+    return true;
+}
+
+void aseba_endpoint::sync_discovery(std::shared_ptr<aseba_node> node, bool reopen) {
+    auto self = shared_from_this();
+    const auto fragment = *node->m_requested_fragment;
+    auto finish = [self, node, fragment, reopen](boost::system::error_code ec) {
+        const bool present = !self->m_device_disconnected && self->find_node(node->native_id()) == node;
+        if(present && !reopen && ec == boost::asio::error::timed_out && !node->m_discovery_uuid.empty()) {
+            self->sync_discovery(node, true);
+            return;
+        }
+        self->m_resyncing_description = false;
+        if(ec || !present) {
+            self->m_device_disconnected = true;
+            mLogWarn("Wireless discovery stopped at node {} fragment {}: {}", node->native_id(), fragment,
+                     ec ? ec.message() : "node disconnected");
+            return;
+        }
+        self->read_aseba_message();
+        node->request_next_description_fragment();
+    };
+    if(reopen) {
+        // Only this single, still-discovering node owns the endpoint. A reset
+        // is safe only after outstanding writes complete. Never replay a write.
+        if(!m_msg_queue.empty() || m_upgrading_firmware || is_rebooting()) {
+            finish(boost::asio::error::operation_aborted);
+            return;
+        }
+        usb().close();
+        auto result = usb().open();
+        if(!result) {
+            finish(result.error());
+            return;
+        }
+        usb().set_data_terminal_ready(true);
+        Aseba::DeviceInfo identity(DEVICE_INFO_UUID, node->m_discovery_uuid);
+        identity.source = node->native_id();
+        wireless_discovery_sync::start(usb(), identity, [self, node] {
+            if(!self->m_device_disconnected)
+                self->write_message(std::make_shared<Aseba::GetDeviceInfo>(node->native_id(), DEVICE_INFO_UUID));
+        }, std::move(finish));
+    } else {
+        Aseba::NodePresent present;
+        present.source = node->native_id();
+        present.version = node->m_protocol_version;
+        wireless_discovery_sync::start(usb(), present, [self] {
+            if(!self->m_device_disconnected)
+                self->write_message(std::make_shared<Aseba::ListNodes>());
+        }, std::move(finish));
+    }
+}
+
+#endif
 
 void aseba_endpoint::remove_node(node_id n) {
     for(auto it = m_nodes.begin(); it != m_nodes.end();) {
@@ -278,10 +369,14 @@ void aseba_endpoint::schedule_send_ping(std::chrono::steady_clock::duration dela
         auto that = ptr.lock();
         if(!that || ec)
             return;
-        mLogInfo("Requesting list nodes( ec : {} )", ec.message());
         if(that->m_upgrading_firmware)
             return;
 
+        if(that->m_resyncing_description) {
+            that->schedule_send_ping();
+            return;
+        }
+        mLogInfo("Requesting list nodes( ec : {} )", ec.message());
         that->write_message(std::make_unique<Aseba::ListNodes>());
         if(that->m_first_ping && that->is_usb()) {
             that->write_message(std::make_unique<Aseba::GetDescription>());

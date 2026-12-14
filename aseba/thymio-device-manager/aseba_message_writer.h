@@ -10,6 +10,17 @@
 
 namespace mobsya {
 
+inline Aseba::Message::SerializationBuffer serialize_aseba_frame(const Aseba::Message& message) {
+    Aseba::Message::SerializationBuffer buffer;
+    buffer.add(uint16_t{0});
+    buffer.add(message.source);
+    buffer.add(message.type);
+    message.serializeSpecific(buffer);
+    const uint16_t size = boost::endian::native_to_little(static_cast<uint16_t>(buffer.rawData.size() - 6));
+    std::memcpy(buffer.rawData.data(), &size, sizeof(size));
+    return buffer;
+}
+
 template <class AsyncWriteStream, class Handler>
 class write_aseba_message_op;
 
@@ -39,14 +50,7 @@ class write_aseba_message_op {
 
         template <class DeducedHandler>
         explicit state(AsyncWriteStream& stream, const Aseba::Message& msg, DeducedHandler&& handler)
-            : stream(stream), handler(std::forward<DeducedHandler>(handler)) {
-            buffer.add(uint16_t{0});
-            buffer.add(msg.source);
-            buffer.add(msg.type);
-            msg.serializeSpecific(buffer);
-            const auto size = boost::endian::native_to_little(static_cast<uint16_t>(buffer.rawData.size()) - 6);
-            std::memcpy(buffer.rawData.data(), &size, sizeof(size));
-        }
+            : stream(stream), handler(std::forward<DeducedHandler>(handler)), buffer(serialize_aseba_frame(msg)) {}
     };
     std::shared_ptr<state> m_p;
 
@@ -87,23 +91,11 @@ public:
 
 template <class WriteStream>
 void write_aseba_message(WriteStream& stream, const Aseba::Message& msg, boost::system::error_code& ec) {
-    Aseba::Message::SerializationBuffer buffer;
-    buffer.add(uint16_t{0});
-    buffer.add(msg.source);
-    buffer.add(msg.type);
-    msg.serializeSpecific(buffer);
-    const auto size = boost::endian::native_to_little(static_cast<uint16_t>(buffer.rawData.size()) - 6);
-    std::memcpy(buffer.rawData.data(), &size, sizeof(size));
+    auto buffer = serialize_aseba_frame(msg);
     auto s = ::write(stream.native_handle(), buffer.rawData.data(), buffer.rawData.size());
-    if(s != size + 6)
+    if(s != static_cast<decltype(s)>(buffer.rawData.size()))
         ec = boost::asio::error::basic_errors::in_progress;
-    mLogDebug("{} : {} {}", s, size, errno);
-    // fdatasync(stream.native_handle());
-
-
-    // auto s = boost::asio::write(stream, boost::asio::buffer(buffer.rawData.data(), buffer.rawData.size()), ec);
-    // if(s != size)
-    //    ec = boost::asio::error::basic_errors::in_progress;
+    mLogDebug("{} : {} {}", s, buffer.rawData.size(), errno);
 }
 
 }  // namespace mobsya

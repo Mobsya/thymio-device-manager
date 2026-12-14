@@ -34,6 +34,8 @@ void usb_device_service::assign(implementation_type& impl, libusb_device* d) {
 
 
 void usb_device_service::cancel(implementation_type& impl) {
+    if(impl.packet_read)
+        libusb_cancel_transfer(impl.packet_read);
     for(auto&& t : impl.transfers)
         libusb_cancel_transfer(t);
     impl.transfers.clear();
@@ -81,19 +83,22 @@ tl::expected<void, boost::system::error_code> usb_device_service::open(implement
     libusb_reset_device(impl.handle);
 
     for(int if_num = 0; if_num < 2; if_num++) {
-        if(libusb_kernel_driver_active(impl.handle, if_num)) {
+        if(libusb_kernel_driver_active(impl.handle, if_num) > 0) {
             auto r = libusb_detach_kernel_driver(impl.handle, if_num);
-            if(r > 0 && r != LIBUSB_ERROR_NOT_SUPPORTED) {
+            if(r < 0 && r != LIBUSB_ERROR_NOT_SUPPORTED) {
+                close(impl);
                 return usb::make_unexpected(r);
             }
         }
         if((res = libusb_claim_interface(impl.handle, if_num))) {
+            close(impl);
             return usb::make_unexpected(res);
         }
     }
 
     libusb_config_descriptor* desc_ = nullptr;
     if(auto r = libusb_get_active_config_descriptor(impl.device, &desc_)) {
+        close(impl);
         return usb::make_unexpected(r);
     }
     auto desc = std::unique_ptr<libusb_config_descriptor, decltype(&libusb_free_config_descriptor)>(
@@ -130,8 +135,15 @@ tl::expected<void, boost::system::error_code> usb_device_service::open(implement
     libusb_clear_halt(impl.handle, impl.out_address);
 
 
-    send_control_transfer(impl);
-    send_encoding(impl);
+    if(auto error = send_control_transfer(impl)) {
+        close(impl);
+        return usb::make_unexpected(error);
+    }
+    impl.control_line = implementation_type::default_line_coding;
+    if(auto error = send_encoding(impl)) {
+        close(impl);
+        return usb::make_unexpected(error);
+    }
     return {};
 }
 
@@ -169,29 +181,82 @@ void usb_device_service::set_rts(implementation_type& impl, bool rts) {
     send_control_transfer(impl);
 }
 
-bool usb_device_service::send_control_transfer(implementation_type& impl) {
+int usb_device_service::send_control_transfer(implementation_type& impl) {
     if(!is_open(impl))
-        return false;
+        return LIBUSB_ERROR_NO_DEVICE;
     uint16_t v = 0;
     if(impl.dtr)
         v |= 0x01;
     if(impl.rts)
         v |= 0x02;
-    return libusb_control_transfer(impl.handle, 0x21, 0x22, v, 0, nullptr, 0, 0) == LIBUSB_SUCCESS;
+    return libusb_control_transfer(impl.handle, 0x21, 0x22, v, 0, nullptr, 0, 0);
 }
 
-bool usb_device_service::send_encoding(implementation_type& impl) {
+int usb_device_service::send_encoding(implementation_type& impl) {
     if(!is_open(impl))
-        return false;
-    if(libusb_control_transfer(impl.handle, 0x21, 0x20, 0, 0, impl.control_line.data(), impl.control_line.size(), 0) !=
-       LIBUSB_SUCCESS) {
-        return false;
-    }
-    return true;
+        return LIBUSB_ERROR_NO_DEVICE;
+    const auto length = static_cast<int>(impl.control_line.size());
+    const int result = libusb_control_transfer(impl.handle, 0x21, 0x20, 0, 0, impl.control_line.data(), length, 0);
+    if(result < 0)
+        return result;
+    return result == length ? LIBUSB_SUCCESS : LIBUSB_ERROR_IO;
 }
 
 usb_device::usb_device(boost::asio::io_context& io_context)
     : boost::asio::basic_io_object<usb_device_service>(io_context) {}
+
+boost::system::error_code usb_device::clear_input_endpoint() {
+    auto& impl = get_implementation();
+    impl.read_buffer = {};
+    const int result = impl.handle ? libusb_clear_halt(impl.handle, impl.in_address) : LIBUSB_ERROR_NO_DEVICE;
+    return result == LIBUSB_SUCCESS ? boost::system::error_code{} : usb::make_error_code(result);
+}
+
+void usb_device::async_read_packet(unsigned timeout_ms, packet_handler handler) {
+    struct packet_read {
+        usb_device& device;
+        std::vector<unsigned char> bytes;
+        packet_handler handler;
+        std::unique_ptr<libusb_transfer, decltype(&libusb_free_transfer)> transfer;
+    };
+    auto& impl = get_implementation();
+    if(!impl.handle || impl.read_size == 0 || impl.packet_read) {
+        const int error = impl.packet_read ? LIBUSB_ERROR_BUSY : LIBUSB_ERROR_NO_DEVICE;
+        boost::asio::post(get_executor(), [handler = std::move(handler), error]() {
+            handler(usb::make_error_code(error), {});
+        });
+        return;
+    }
+    auto op = std::make_unique<packet_read>(packet_read{
+        *this, std::vector<unsigned char>(50 * impl.read_size), std::move(handler),
+        {libusb_alloc_transfer(0), &libusb_free_transfer}});
+    auto* transfer = op->transfer.get();
+    int result = LIBUSB_ERROR_NO_MEM;
+    if(transfer) {
+        libusb_fill_bulk_transfer(transfer, impl.handle, impl.in_address, op->bytes.data(), op->bytes.size(),
+            [](libusb_transfer* completed) LIBUSB_CALL {
+                std::unique_ptr<packet_read> op(static_cast<packet_read*>(completed->user_data));
+                auto executor = op->device.get_executor();
+                boost::asio::post(executor, [op = std::move(op)]() mutable {
+                    auto* t = op->transfer.get();
+                    op->device.get_implementation().packet_read = nullptr;
+                    const bool complete = t->status == LIBUSB_TRANSFER_COMPLETED;
+                    auto ec = complete ? boost::system::error_code{} : usb::make_error_code_from_transfer(t->status);
+                    // libusb permits partial data on timeout. Overflow payloads are unusable.
+                    op->bytes.resize(complete || t->status == LIBUSB_TRANSFER_TIMED_OUT ? t->actual_length : 0);
+                    op->handler(ec, std::move(op->bytes));
+                });
+            }, op.get(), timeout_ms);
+        impl.packet_read = transfer;
+        auto* pending = op.release();
+        result = libusb_submit_transfer(transfer);
+        if(result == LIBUSB_SUCCESS)
+            return;
+        impl.packet_read = nullptr;
+        op.reset(pending);
+    }
+    boost::asio::post(get_executor(), [op = std::move(op), result]() { op->handler(usb::make_error_code(result), {}); });
+}
 
 
 usb_device::~usb_device() {

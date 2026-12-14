@@ -93,11 +93,14 @@ void usb_acceptor_service::handle_request_by_active_enumeration() {
     std::vector<libusb_device*> sessions;
     sessions.reserve(ndevices);
 
-    for(ssize_t i = 0; !m_requests.empty() && i < ndevices; i++) {
-        sessions.push_back(devices[i]);
-        if(std::find(m_known_devices.begin(), m_known_devices.end(), devices[i]) == m_known_devices.end()) {
+    for(ssize_t i = 0; i < ndevices; i++) {
+        const bool known = std::find(m_known_devices.begin(), m_known_devices.end(), devices[i]) != m_known_devices.end();
+        if(!known) {
+            if(m_requests.empty())
+                continue;  // Leave newly arrived devices for the next accept.
             device_plugged(*m_context, devices[i], m_requests.front());
         }
+        sessions.push_back(devices[i]);
     }
     libusb_free_device_list(devices, true);
 

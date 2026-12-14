@@ -8,7 +8,11 @@
 #include <boost/beast/core/detail/type_traits.hpp>
 #include <boost/beast/core.hpp>
 #include <boost/bind/bind.hpp>
+#include <array>
+#include <chrono>
+#include <functional>
 #include <map>
+#include <vector>
 
 // Include asio before libusb !
 #include <libusb.h>
@@ -34,8 +38,8 @@ public:
         baud_115200 = 115200
     };
     enum class data_bits { data_5 = 5, data_6 = 6, data_7 = 7, data_8 = 8 };
-    enum class stop_bits { one = 1, two = 2, one_and_half = 3 };
-    enum class parity { none = 0, even = 2, odd = 3, space = 4, mark = 5 };
+    enum class stop_bits { one = 0, one_and_half = 1, two = 2 };
+    enum class parity { none = 0, odd = 1, even = 2, mark = 3, space = 4 };
     enum class flow_control { none = 0, hardware = 1, software = 2 };
 
     using native_handle_type = libusb_device_handle*;
@@ -86,7 +90,9 @@ public:
     struct implementation_type {
         libusb_device* device = nullptr;
         libusb_device_handle* handle = nullptr;
-        std::array<unsigned char, 7> control_line;
+        // CDC SET_LINE_CODING: little-endian 115200 baud, one stop bit, no parity, eight data bits.
+        static constexpr std::array<unsigned char, 7> default_line_coding{0x00, 0xc2, 0x01, 0x00, 0, 0, 8};
+        std::array<unsigned char, 7> control_line = default_line_coding;
         bool dtr = true;
         bool rts = false;
         uint8_t out_address = 0;
@@ -95,6 +101,7 @@ public:
         std::size_t write_size = 0;
         buffer read_buffer;
         std::vector<libusb_transfer*> transfers;
+        libusb_transfer* packet_read = nullptr;
         std::map<std::shared_ptr<buffer>, bool> buffers_pool;
 
         implementation_type() = default;
@@ -103,13 +110,15 @@ public:
             std::swap(device, o.device);
             std::swap(handle, o.handle);
             std::swap(control_line, o.control_line);
-            std::swap(dtr, o.rts);
+            std::swap(dtr, o.dtr);
+            std::swap(rts, o.rts);
             std::swap(out_address, o.out_address);
             std::swap(in_address, o.in_address);
             std::swap(read_size, o.read_size);
             std::swap(write_size, o.write_size);
             std::swap(read_buffer, o.read_buffer);
             std::swap(transfers, o.transfers);
+            std::swap(packet_read, o.packet_read);
             std::swap(buffers_pool, o.buffers_pool);
         }
 
@@ -117,13 +126,15 @@ public:
             std::swap(device, o.device);
             std::swap(handle, o.handle);
             std::swap(control_line, o.control_line);
-            std::swap(dtr, o.rts);
+            std::swap(dtr, o.dtr);
+            std::swap(rts, o.rts);
             std::swap(out_address, o.out_address);
             std::swap(in_address, o.in_address);
             std::swap(read_size, o.read_size);
             std::swap(write_size, o.write_size);
             std::swap(read_buffer, o.read_buffer);
             std::swap(transfers, o.transfers);
+            std::swap(packet_read, o.packet_read);
             std::swap(buffers_pool, o.buffers_pool);
             return *this;
         }
@@ -176,8 +187,8 @@ private:
 
 
     details::usb_context::ptr m_context;
-    bool send_control_transfer(implementation_type& impl);
-    bool send_encoding(implementation_type& impl);
+    int send_control_transfer(implementation_type& impl);
+    int send_encoding(implementation_type& impl);
 };
 
 class usb_device : public boost::asio::basic_io_object<usb_device_service> {
@@ -281,6 +292,12 @@ public:
     void set_data_terminal_ready(bool dtr);
     void set_rts(bool rts);
 
+    void set_discovery_read_timeout(bool discovering) { m_discovery_reads = discovering; }
+    using packet_handler = std::function<void(boost::system::error_code, std::vector<unsigned char>)>;
+    // Recovery needs USB transfer boundaries while the Aseba stream is out of sync.
+    boost::system::error_code clear_input_endpoint();
+    void async_read_packet(unsigned timeout_ms, packet_handler handler);
+
 
     lowest_layer_type& lowest_layer() noexcept {
         return *this;
@@ -290,6 +307,7 @@ public:
     }
 
 private:
+    bool m_discovery_reads = false;
     std::queue<std::unique_ptr<libusb_transfer, decltype(&libusb_free_transfer)>> m_transfer_pool;
     libusb_transfer* alloc_transfer() {
         if(m_transfer_pool.empty()) {
@@ -373,7 +391,7 @@ namespace detail {
         auto it = std::find_if(impl.buffers_pool.begin(), impl.buffers_pool.end(),
                                [head](const auto& p) { return p.first->write_begin() == head; });
         assert(it != impl.buffers_pool.end());
-        impl.read_buffer.reserve(impl.read_size, size);
+        impl.read_buffer.reserve(size, impl.read_size);
         std::copy(head, head + size, impl.read_buffer.write_begin());
         impl.read_buffer.commit(size);
         impl.buffers_pool.erase(it);
@@ -423,6 +441,7 @@ void usb_device::async_transfer_some(const BufferSequence& buffers, CompletionHa
         std::size_t idx;
         std::size_t total_transfered;
         CompletionHandler handler;
+        std::chrono::steady_clock::time_point deadline{};
 
         transfer_data(BufferSequence seq, usb_device& device, CompletionHandler&& handler, std::size_t idx = 0,
                       std::size_t total_transfered = 0)
@@ -448,18 +467,23 @@ void usb_device::async_transfer_some(const BufferSequence& buffers, CompletionHa
         }
     }
 
-    static auto cb = [](libusb_transfer* transfer_) {
+    static auto finish_transfer = [](libusb_transfer* transfer_) {
         auto d = std::unique_ptr<transfer_data>{static_cast<transfer_data*>(transfer_->user_data)};
         const auto deleter = [dev = &d->device](libusb_transfer* t) { dev->free_transfer(t); };
         auto transfer = std::unique_ptr<libusb_transfer, decltype(deleter)>{transfer_, deleter};
 
         auto& impl = d->device.get_implementation();
         auto it = std::find(impl.transfers.begin(), impl.transfers.end(), transfer_);
-        if(it != impl.transfers.end())
+        const bool cancelled = it == impl.transfers.end();
+        if(!cancelled)
             impl.transfers.erase(it);
 
-        // Successful transfer and full buffer => read some more in the next buffer
-        if(transfer->status == LIBUSB_TRANSFER_COMPLETED) {
+        boost::system::error_code ec;
+        // libusb can complete a timed read with valid bytes. This includes
+        // a full 64-byte reply from a dongle that omits the terminating ZLP.
+        const bool partial_timeout = TransferDirection::value &&
+            transfer->status == LIBUSB_TRANSFER_TIMED_OUT && transfer->actual_length > 0;
+        if(!cancelled && (transfer->status == LIBUSB_TRANSFER_COMPLETED || partial_timeout)) {
             auto it = boost::asio::buffer_sequence_begin(d->seq) + d->idx;
             if constexpr(TransferDirection::value) {
                 detail::commit_buffer(impl, transfer->buffer, transfer->actual_length);
@@ -479,19 +503,34 @@ void usb_device::async_transfer_some(const BufferSequence& buffers, CompletionHa
                                          TransferDirection>(impl, transfer.get(), d->seq, d->idx,
                                                             (libusb_transfer_cb_fn)transfer->callback,
                                                             transfer->user_data);
-                impl.transfers.push_back(transfer.get());
-                libusb_submit_transfer(transfer.release());
-                d.release();
-                return;
+                int result = LIBUSB_SUCCESS;
+                if(d->deadline != std::chrono::steady_clock::time_point{}) {
+                    transfer->length = static_cast<int>(impl.read_size);
+                    auto remaining = d->deadline - std::chrono::steady_clock::now();
+                    if(remaining <= remaining.zero())
+                        result = LIBUSB_ERROR_TIMEOUT;
+                    else
+                        transfer->timeout = static_cast<unsigned>(std::max<int64_t>(
+                            1, std::chrono::duration_cast<std::chrono::milliseconds>(remaining).count()));
+                }
+                if(result == LIBUSB_SUCCESS)
+                    result = libusb_submit_transfer(transfer.get());
+                if(result == LIBUSB_SUCCESS) {
+                    impl.transfers.push_back(transfer.release());
+                    d.release();
+                    return;
+                }
+                ec = usb::make_error_code(result);
             }
+        } else {
+            ec = cancelled ? usb::make_error_code(LIBUSB_ERROR_INTERRUPTED) :
+                             usb::make_error_code_from_transfer(transfer->status);
         }
-        boost::system::error_code ec;
-        if(transfer->status != LIBUSB_TRANSFER_COMPLETED) {
+        if(ec) {
             if constexpr(TransferDirection::value) {
                 // Only reads allocate a staging buffer. Writes borrow the caller's buffer.
                 detail::release(impl, transfer->buffer);
             }
-            ec = usb::make_error_code_from_transfer(transfer->status);
         }
 
         auto handler = std::move(d->handler);
@@ -507,19 +546,36 @@ void usb_device::async_transfer_some(const BufferSequence& buffers, CompletionHa
     };
 
 
+    // libusb dispatches on its own thread. Keep transfer registration, buffer
+    // ownership and cancellation on the device's Asio executor.
+    static auto cb = [](libusb_transfer* done) LIBUSB_CALL {
+        auto& device = static_cast<transfer_data*>(done->user_data)->device;
+        boost::asio::post(device.get_executor(), [done] { finish_transfer(done); });
+    };
     auto transfer = this->alloc_transfer();
     auto data = std::make_unique<transfer_data>(buffers, *this, std::forward<CompletionHandler>(handler),
                                                 std::distance(boost::asio::buffer_sequence_begin(buffers), start_it),
                                                 total_transfered);
     detail::prepare_transfer<BufferSequence, std::remove_reference_t<decltype(cb)>, TransferDirection>(
         impl, transfer, data->seq, data->idx, std::move(cb), data.get());
+    if constexpr(TransferDirection::value) {
+        if(m_discovery_reads) {
+            // One packet also completes immediately when the reply is an exact
+            // multiple of wMaxPacketSize and the device sends no short packet.
+            transfer->length = static_cast<int>(impl.read_size);
+            transfer->timeout = 650;
+            data->deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(transfer->timeout);
+        }
+    }
     auto r = libusb_submit_transfer(transfer);
     if(r != LIBUSB_SUCCESS) {
+        if constexpr(TransferDirection::value)
+            detail::release(impl, transfer->buffer);
         this->free_transfer(transfer);
         auto handler = std::move(data->handler);
-        boost::asio::post(
-            data->device.get_executor(),
-            boost::beast::bind_handler(std::forward<CompletionHandler>(handler), usb::make_error_code(r), 0));
+        const auto executor = boost::asio::get_associated_executor(handler, data->device.get_executor());
+        boost::asio::post(executor, boost::beast::bind_handler(
+            std::forward<CompletionHandler>(handler), usb::make_error_code(r), total_transfered));
     } else {
         impl.transfers.push_back(transfer);
         data.release();

@@ -18,30 +18,39 @@ void usb_server::register_configurable_dongle(aseba_device&& d) const {
     service.register_configurable_dongle(std::move(d));
 }
 
+void usb_server::open_endpoint(std::shared_ptr<aseba_endpoint> session, unsigned retries) {
+    usb_device& device = session->usb();
+    auto result = device.open();
+    if(!result) {
+        // Enumeration can precede udev applying the desktop user's access rule.
+        if(retries && result.error() == usb::make_error_code(LIBUSB_ERROR_ACCESS)) {
+            auto timer = std::make_shared<boost::asio::steady_timer>(m_io_ctx, std::chrono::milliseconds(250));
+            timer->async_wait([this, timer, session, retries](boost::system::error_code ec) {
+                if(!ec) open_endpoint(session, retries - 1);
+            });
+        } else {
+            mLogError("Can not open usb device {}", result.error().message());
+        }
+        return;
+    }
+    if(should_open_for_configuration(device)) {
+        register_configurable_dongle(std::move(*session->device()));
+    } else {
+        device.set_data_terminal_ready(true);
+        session->set_endpoint_type(aseba_endpoint::endpoint_type::thymio);
+        session->set_endpoint_name(device.usb_device_name());
+        session->start();
+    }
+}
+
 void usb_server::accept() {
     auto session = aseba_endpoint::create_for_usb(m_io_ctx);
     m_acceptor.accept_async(session->usb(), [session, this](boost::system::error_code ec) {
         if(ec) {
             mLogError("system_error: {}", ec.message());
-        }
-        mLogInfo("New Aseba endpoint over USB device connected");
-        usb_device& d = session->usb();
-        auto res = d.open();
-        if(!res) {
-            mLogError("Can not open usb device {}", res.error().message());
-            accept();
-            return;
-        }
-        if(should_open_for_configuration(d)) {
-            register_configurable_dongle(std::move(*session->device()));
         } else {
-            d.set_baud_rate(usb_device::baud_rate::baud_115200);
-            d.set_parity(usb_device::parity::none);
-            d.set_stop_bits(usb_device::stop_bits::one);
-            d.set_data_terminal_ready(true);
-            session->set_endpoint_type(aseba_endpoint::endpoint_type::thymio);
-            session->set_endpoint_name(d.usb_device_name());
-            session->start();
+            mLogInfo("New Aseba endpoint over USB device connected");
+            open_endpoint(session, 12);
         }
         accept();
     });

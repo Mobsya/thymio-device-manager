@@ -164,6 +164,11 @@ public:
 
 private:
     friend class aseba_node;
+    bool m_resyncing_description = false;
+#ifdef MOBSYA_TDM_ENABLE_USB
+    bool recover_discovery(boost::system::error_code cause);
+    void sync_discovery(std::shared_ptr<aseba_node> node, bool reopen);
+#endif
 
     struct node_info {
         std::shared_ptr<aseba_node> node;
