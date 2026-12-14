@@ -1,5 +1,6 @@
 #include <boost/program_options.hpp>
 #include <boost/asio/executor_work_guard.hpp>
+#include <boost/asio/ip/host_name.hpp>
 #include <boost/interprocess/sync/file_lock.hpp>
 #include <boost/filesystem.hpp>
 #include <boost/thread.hpp>
@@ -99,7 +100,7 @@ void run_service(boost::asio::io_context& ctx, const options& opts, mobsya::serv
     mLogInfo("Server Password: {}", token_manager.password());
 
 
-    discovery.publish(node_registery.advertisement(tcp_server.endpoint()));
+    discovery.publish(node_registery.advertisement(tcp_server.endpoint(), boost::asio::ip::host_name()));
     discovery.browse([&aseba_tcp_acceptor](mobsya::discovery_contact contact) {
         aseba_tcp_acceptor.accept(std::move(contact));
     });

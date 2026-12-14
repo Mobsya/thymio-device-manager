@@ -6,7 +6,7 @@
 #include <functional>
 #include <boost/uuid/uuid_generators.hpp>
 #include <boost/uuid/uuid_io.hpp>
-#include <boost/asio/ip/host_name.hpp>
+#include <boost/crc.hpp>
 
 namespace mobsya {
 
@@ -105,9 +105,22 @@ void aseba_node_registery::set_ws_endpoint(const boost::asio::ip::tcp::endpoint&
     m_ws_endpoint = endpoint;
 }
 
-discovery_contact aseba_node_registery::advertisement(boost::asio::ip::tcp::endpoint endpoint) const {
-    return {fmt::format("Thymio Device Manager on {}", boost::asio::ip::host_name()),
-            "mobsya", "local", 0, endpoint,
+discovery_contact aseba_node_registery::advertisement(boost::asio::ip::tcp::endpoint endpoint, const std::string& hostname) const {
+    auto name = fmt::format("Thymio Device Manager on {}", hostname);
+    constexpr std::size_t max_label_bytes = 63; // DNS-SD instance label (RFC 6763, section 4.1.1).
+    if(name.size() > max_label_bytes) {
+        // Distinguish long hostnames that share the same visible prefix.
+        boost::crc_32_type crc;
+        crc.process_bytes(hostname.data(), hostname.size());
+        const auto suffix = fmt::format("-{:08x}", crc.checksum());
+        auto end = max_label_bytes - suffix.size();
+        // Drop the entire UTF-8 character if the cut falls inside it.
+        while((static_cast<unsigned char>(name[end]) & 0xc0) == 0x80)
+            --end;
+        name.resize(end);
+        name += suffix;
+    }
+    return {std::move(name), "mobsya", "local", 0, endpoint,
             {{"uuid", boost::uuids::to_string(m_service_uid)}, {"ws-port", std::to_string(ws_port())}}};
 }
 

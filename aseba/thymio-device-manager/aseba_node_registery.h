@@ -30,7 +30,7 @@ public:
     void handle_node_uuid_change(const std::shared_ptr<aseba_node>& node);
 
     void set_ws_endpoint(const boost::asio::ip::tcp::endpoint& endpoint);
-    discovery_contact advertisement(boost::asio::ip::tcp::endpoint endpoint) const;
+    discovery_contact advertisement(boost::asio::ip::tcp::endpoint endpoint, const std::string& hostname) const;
 
 
     uint16_t ws_port() const {

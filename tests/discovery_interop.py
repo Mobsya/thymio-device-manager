@@ -13,6 +13,7 @@ import socket
 import subprocess
 import tempfile
 import uuid
+import zlib
 
 
 
@@ -55,10 +56,19 @@ def check_handshakes(probe, address, port, ws_port, manager_id):
         assert response.split() == [str(uuid.UUID(manager_id)), str(ws_port)], response
 
 
-def verify_publication(zc, probe, hostname):
+def expected_instance_name():
+    hostname = socket.gethostname().encode()
+    name = b'Thymio Device Manager on ' + hostname
+    if len(name) <= 63:
+        return name.decode()
+    suffix = f'-{zlib.crc32(hostname):08x}'
+    return name[:63 - len(suffix)].decode(errors='ignore') + suffix
+
+
+def verify_publication(zc, probe):
     from zeroconf import IPVersion, ServiceBrowser, ServiceStateChange
     service = '_mobsya._tcp.local.'
-    name = f'Thymio Device Manager on {hostname}.{service}'
+    name = f'{expected_instance_name()}.{service}'
     appeared = threading.Event()
 
     def observe(zeroconf, service_type, name, state_change):
@@ -107,15 +117,15 @@ def wait_output(process, pattern):
 
 
 def exercise_apple(daemon, probe, listener, label):
-    hostname = socket.gethostname()
+    instance = expected_instance_name()
     register = ['-R', label, '_aseba._tcp', 'local.', str(listener.getsockname()[1]),
                 'type=Dummy Node', 'protovers=5']
     with apple_dns(*register) as first:
         wait_output(first, b'registered and active')
         with running(daemon):
             with apple_dns('-B', '_mobsya._tcp', 'local.') as browse:
-                wait_output(browse, re.escape(f'Thymio Device Manager on {hostname}'.encode()))
-            with apple_dns('-L', f'Thymio Device Manager on {hostname}', '_mobsya._tcp', 'local.') as lookup:
+                wait_output(browse, re.escape(instance.encode()))
+            with apple_dns('-L', instance, '_mobsya._tcp', 'local.') as lookup:
                 output = wait_output(lookup, rb'(?m)^(?=[^\n]*uuid=[0-9a-f-]{36})(?=[^\n]*ws-port=\d+).*\n')
             host, port = re.search(r'can be reached at (\S+):(\d+)', output).groups()
             check_handshakes(probe, socket.gethostbyname(host), int(port),
@@ -170,7 +180,7 @@ def main():
             zc.register_service(info)
             try:
                 with running(args.daemon.resolve()):
-                    verify_publication(zc, args.probe.resolve(), socket.gethostname())
+                    verify_publication(zc, args.probe.resolve())
                     verify_simulator_connection(listener)
                     zc.unregister_service(info)
                     zc.register_service(info)
