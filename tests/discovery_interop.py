@@ -1,4 +1,7 @@
-"""Check a TDM executable against an independent DNS-SD peer on a multicast-capable host."""
+"""Check a TDM executable against an independent DNS-SD peer on a multicast-capable host.
+
+Linux requires avahi-browse (avahi-utils on Ubuntu) to observe service withdrawal.
+"""
 import argparse
 import re
 import select
@@ -90,8 +93,8 @@ def verify_publication(zc, probe):
 
 
 @contextmanager
-def apple_dns(*args):
-    process = subprocess.Popen(['dns-sd', *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+def dns_command(*args):
+    process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     try:
         yield process
     finally:
@@ -113,7 +116,11 @@ def wait_output(process, pattern):
         output += data
         if re.search(pattern, output):
             return output.decode()
-    raise AssertionError(f'dns-sd did not report {pattern!r}: {output!r}')
+    raise AssertionError(f'{process.args[0]} did not report {pattern!r}: {output!r}')
+
+
+def apple_dns(*args):
+    return dns_command('dns-sd', *args)
 
 
 def exercise_apple(daemon, probe, listener, label):
@@ -139,6 +146,21 @@ def exercise_apple(daemon, probe, listener, label):
                 wait_output(browse, rb'Rmv[^\n]*' + re.escape(label.encode()))
             with apple_dns(*register):
                 verify_simulator_connection(listener)
+
+
+def withdraw_simulator(zc, info, label):
+    if sys.platform != 'linux':
+        zc.unregister_service(info)
+        return
+
+    # Avahi can merge an immediate reannouncement with the cached instance.
+    # Observe the same IPv4 service before and after sending the goodbye.
+    name = re.escape(label.replace(' ', r'\032').encode())
+    service = rb';[^;\n]+;IPv4;' + name + rb';_aseba\._tcp;local\n'
+    with dns_command('avahi-browse', '-p', '_aseba._tcp') as browse:
+        wait_output(browse, rb'(?m)^\+' + service)
+        zc.unregister_service(info)
+        wait_output(browse, rb'(?m)^-' + service)
 
 
 def verify_simulator_connection(listener):
@@ -182,7 +204,7 @@ def main():
                 with running(args.daemon.resolve()):
                     verify_publication(zc, args.probe.resolve())
                     verify_simulator_connection(listener)
-                    zc.unregister_service(info)
+                    withdraw_simulator(zc, info, label)
                     zc.register_service(info)
                     verify_simulator_connection(listener)
             finally:
