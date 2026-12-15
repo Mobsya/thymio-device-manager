@@ -35,6 +35,8 @@ def running(binary):
         try:
             yield
             assert process.poll() is None, 'TDM exited early'
+            process.send_signal(signal.CTRL_BREAK_EVENT if os.name == 'nt' else signal.SIGTERM)
+            process.wait(timeout=10)
         except BaseException:
             log.seek(0)
             lines = log.read().decode(errors='replace').splitlines()
@@ -42,13 +44,8 @@ def running(binary):
             raise
         finally:
             if process.poll() is None:
-                process.send_signal(signal.CTRL_BREAK_EVENT if os.name == 'nt' else signal.SIGTERM)
-                try:
-                    process.wait(timeout=10)
-                finally:
-                    if process.poll() is None:
-                        process.kill()
-                        process.wait()
+                process.kill()
+                process.wait()
 
 
 def check_handshakes(probe, address, port, ws_port, manager_id):
@@ -116,11 +113,20 @@ def wait_output(process, pattern):
         output += data
         if re.search(pattern, output):
             return output.decode()
-    raise AssertionError(f'{process.args[0]} did not report {pattern!r}: {output!r}')
+    raise AssertionError(f'{process.args!r} did not report {pattern!r}: {output!r}')
 
 
 def apple_dns(*args):
     return dns_command('dns-sd', *args)
+
+
+def apple_ipv4_address(host):
+    # Resolve the SRV target through Bonjour, just as TDM does for the simulator.
+    # Interfaces without an A record can report "Add ... 0.0.0.0 ... No Such Record".
+    pattern = r'\bAdd\s+\S+\s+\d+\s+\S+\s+([1-9]\d*(?:\.\d+){3})\s'
+    with apple_dns('-G', 'v4', host) as lookup:
+        output = wait_output(lookup, pattern.encode())
+    return re.search(pattern, output)[1]
 
 
 def exercise_apple(daemon, probe, listener, label):
@@ -135,7 +141,7 @@ def exercise_apple(daemon, probe, listener, label):
             with apple_dns('-L', instance, '_mobsya._tcp', 'local.') as lookup:
                 output = wait_output(lookup, rb'(?m)^(?=[^\n]*uuid=[0-9a-f-]{36})(?=[^\n]*ws-port=\d+).*\n')
             host, port = re.search(r'can be reached at (\S+):(\d+)', output).groups()
-            check_handshakes(probe, socket.gethostbyname(host), int(port),
+            check_handshakes(probe, apple_ipv4_address(host), int(port),
                              int(re.search(r'ws-port=(\d+)', output)[1]), re.search(r'uuid=([0-9a-f-]+)', output)[1])
             verify_simulator_connection(listener)
             # Wait for the withdrawal before publishing an identical instance.
