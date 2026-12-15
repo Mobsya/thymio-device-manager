@@ -206,13 +206,19 @@ def main():
             info = ServiceInfo(service, f'{label}.{service}', addresses=[socket.inet_aton(ip)],
                                server=f'tdm-test-{uuid.uuid4().hex[:8]}.local.', port=listener.getsockname()[1],
                                properties={'type': 'Dummy Node', 'protovers': '5'})
+            if sys.platform == 'linux':
+                # Let Avahi expire the simulator within wait_output's 12-second
+                # deadline even if it misses the multicast goodbye.
+                info.host_ttl = info.other_ttl = 5
             zc.register_service(info)
             try:
                 with running(args.daemon.resolve()):
                     verify_publication(zc, args.probe.resolve())
                     verify_simulator_connection(listener)
                     withdraw_simulator(zc, info, label)
-                    zc.register_service(info)
+                    # Avahi confirmed removal, but zeroconf may still cache our
+                    # own randomly named instance and reject it as a conflict.
+                    zc.register_service(info, cooperating_responders=sys.platform == 'linux')
                     verify_simulator_connection(listener)
             finally:
                 zc.unregister_service(info)
