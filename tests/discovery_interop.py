@@ -122,8 +122,9 @@ def apple_dns(*args):
 
 def apple_ipv4_address(host):
     # Resolve the SRV target through Bonjour, just as TDM does for the simulator.
+    # The IF column can be -1 on macOS runners.
     # Interfaces without an A record can report "Add ... 0.0.0.0 ... No Such Record".
-    pattern = r'\bAdd\s+\S+\s+\d+\s+\S+\s+([1-9]\d*(?:\.\d+){3})\s'
+    pattern = r'\bAdd\s+\S+\s+-?\d+\s+\S+\s+([1-9]\d*(?:\.\d+){3})\s'
     with apple_dns('-G', 'v4', host) as lookup:
         output = wait_output(lookup, pattern.encode())
     return re.search(pattern, output)[1]
