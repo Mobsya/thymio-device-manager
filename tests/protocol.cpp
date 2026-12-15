@@ -147,8 +147,10 @@ void probe(unsigned short port, const std::filesystem::path& dir, const std::str
         send_frame(socket, frame);
         error_code ec;
         receive(socket, ec);
+        // Winsock can report WSAECONNABORTED when the peer rejects an oversized WebSocket message.
         if(ec != asio::error::eof && ec != asio::error::connection_reset &&
-           ec != asio::error::not_connected && ec != websocket::error::closed)
+           ec != asio::error::connection_aborted && ec != asio::error::not_connected &&
+           ec != websocket::error::closed)
             throw std::runtime_error(std::string("Expected disconnect for ") + description + ": " + ec.message());
         check_session(request);
     };
