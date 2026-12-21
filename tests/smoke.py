@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the actual daemon without a robot. Avahi/Bonjour must be running."""
+"""Exercise direct TCP and WebSocket connections without a robot."""
 import os
 from pathlib import Path
 import signal
@@ -56,7 +56,8 @@ def main():
             else:
                 print(f'Daemon exited with status {status}', file=sys.stderr)
             log.seek(0)
-            print(log.read().decode(errors='replace'), file=sys.stderr)
+            lines = log.read().decode(errors='replace').splitlines()
+            print('\n'.join(line for line in lines if 'Server Password:' not in line), file=sys.stderr)
             raise
         finally:
             if daemon.poll() is None:

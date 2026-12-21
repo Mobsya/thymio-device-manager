@@ -92,34 +92,6 @@
       "file": "catch2_license-LICENSE.txt",
       "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
       "kind": "file"
-    },
-    "bonjour_header": {
-      "url": "https://raw.githubusercontent.com/Mobsya/aseba/743251f62feeec1bffdbe93df2c5cb6749d39756/third_party/bonjour/include/dns_sd.h",
-      "revision": "743251f62feeec1bffdbe93df2c5cb6749d39756",
-      "file": "bonjour_header-dns_sd.h",
-      "sha256": "1f710bbf13dabc6de2df4b29006d710fc56082da3903ac641f10b3044e485fa6",
-      "kind": "file"
-    },
-    "bonjour_lib": {
-      "url": "https://raw.githubusercontent.com/Mobsya/aseba/743251f62feeec1bffdbe93df2c5cb6749d39756/third_party/bonjour/lib/x64/dnssd64.lib",
-      "revision": "743251f62feeec1bffdbe93df2c5cb6749d39756",
-      "file": "bonjour_lib-dnssd64.lib",
-      "sha256": "a0322d30e2da24c2f141a4a04af4ee23c4c72921c321da9783501e2a8b017916",
-      "kind": "file"
-    },
-    "bonjour_dll": {
-      "url": "https://raw.githubusercontent.com/Mobsya/aseba/743251f62feeec1bffdbe93df2c5cb6749d39756/third_party/bonjour/lib/x64/dnssd64.dll",
-      "revision": "743251f62feeec1bffdbe93df2c5cb6749d39756",
-      "file": "bonjour_dll-dnssd64.dll",
-      "sha256": "394c23ab20d26bfeb1d4befb1e6ab7708cebaf36338240cdc32e4c29aa0bc9fc",
-      "kind": "file"
-    },
-    "bonjour_msi": {
-      "url": "https://raw.githubusercontent.com/Mobsya/aseba/743251f62feeec1bffdbe93df2c5cb6749d39756/third_party/bonjour/Bonjour64.msi",
-      "revision": "743251f62feeec1bffdbe93df2c5cb6749d39756",
-      "file": "bonjour_msi-Bonjour64.msi",
-      "sha256": "46e31e284da64d6c2d366352b8a8abcf7db28d3e2a870d8fcf15c4a6fe0a6dd1",
-      "kind": "file"
     }
   }
 }
