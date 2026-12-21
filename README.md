@@ -43,7 +43,7 @@ in macOS Privacy & Security before execution.
 
 Requirements: Python 3.9+, CMake 3.25+, Ninja, curl, Perl, GNU Make, and a C++17
 compiler. Sources are fetched at exact revisions with SHA-256 verification.
-The first build downloads approximately 270 MB and needs several GB of disk space.
+The first build downloads approximately 332 MB and needs several GB of disk space.
 No installed Boost, OpenSSL, Aseba checkout, or Git submodules are needed.
 
 Ubuntu 26.04:

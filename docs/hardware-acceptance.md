@@ -234,6 +234,25 @@ hotplug-access and enumeration tests also passed with AddressSanitizer and
 leak detection. The hardware coverage was one paired Thymio II and one dongle
 on two host ports.
 
+## Boost 1.93.0 wireless retest on Linux, 2026-12-21
+
+The packaged TDM 1.0.0 passed with one Thymio II running firmware 14 and one
+wireless dongle (`0617:000c`) on Manjaro x86-64, kernel `7.3.9-1-MANJARO`.
+The dongle reported USB revision `0000`. Its firmware version was unavailable.
+The executable's SHA-256 was
+`0385c9c8611857efed2e769c7204ee539825a080269d319f8024a7a2ab5bba5d`.
+
+TCP and WebSocket clients using tdmclient 0.1.21 reported the same robot UUID
+and VM description (44 variables, 17 events and 60 native functions). Both
+observed three green flashes from a RAM-only Aseba program. The manager
+acknowledged stop and unlock. Both motor targets read zero throughout the test.
+
+After a manager restart, both clients detected hand movement and a physical
+dongle removal. The same process rediscovered the original UUID 22.24 s after
+USB reattachment and delivered fresh proximity readings at 22.55 s. New clients
+confirmed the VM was stopped without errors. Both manager runs exited cleanly.
+The test left flash, firmware and pairing unchanged.
+
 ## Windows DNS-SD acceptance
 
 Record the Windows edition/build, hostname, network interfaces, client version

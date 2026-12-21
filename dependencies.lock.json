@@ -66,10 +66,10 @@
       "kind": "archive"
     },
     "boost": {
-      "url": "https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz",
-      "revision": "1.90.0",
+      "url": "https://archives.boost.io/release/1.93.0/source/boost_1_93_0.tar.gz",
+      "revision": "1.93.0",
       "file": "boost.tar.gz",
-      "sha256": "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9",
+      "sha256": "63439228b95bae035ca1c61c3e30fce9d85ffd1adb3ccb759ef99f017b9aa9c2",
       "kind": "archive"
     },
     "openssl": {

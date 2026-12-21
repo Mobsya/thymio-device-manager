@@ -43,7 +43,7 @@ if(NOT WIN32)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(AVAHI REQUIRED IMPORTED_TARGET avahi-client)
     file(GLOB aware_backend CONFIGURE_DEPENDS "${aware_SOURCE_DIR}/src/avahi/*.cpp" "${aware_SOURCE_DIR}/src/avahi/detail/*.cpp")
-    # Adapt the pinned Avahi backend to Boost 1.90 without changing downloaded sources.
+    # Adapt the pinned Avahi backend to Boost.Asio without changing downloaded sources.
     foreach(source IN ITEMS monitor_socket.cpp detail/poller.cpp)
       set(original "${aware_SOURCE_DIR}/src/avahi/${source}")
       file(READ "${original}" contents)
