@@ -11,6 +11,7 @@
 #include <iterator>
 #include <stdexcept>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace fb = mobsya::fb;
@@ -67,10 +68,34 @@ bytes receive(ws_stream& socket, error_code& ec) {
     return {asio::buffers_begin(buffer.data()), asio::buffers_end(buffer.data())};
 }
 
+template<class Stream>
+fb_message_ptr receive_reply(Stream& socket, error_code& ec) {
+    // A robot can appear or disconnect while the probe is waiting for a reply or EOF.
+    for(;;) {
+        auto frame = receive(socket, ec);
+        if(ec) return {};
+        auto message = fb_message_ptr::verify(std::move(frame));
+        if(!message) throw std::runtime_error("Invalid response");
+        if(message.message_type() != fb::AnyMessage::NodesChanged && message.message_type() != fb::AnyMessage::Ping)
+            return message;
+    }
+}
+
 bytes fixture(const std::filesystem::path& dir, const char* filename) {
     std::ifstream stream(dir / filename, std::ios::binary);
     if(!stream) throw std::runtime_error(std::string("Missing fixture: ") + filename);
     return {std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
+}
+
+bytes event_frame(const bytes& value) {
+    flatbuffers::FlatBufferBuilder builder;
+    const bytes unknown_id(16, 0);
+    auto node = fb::CreateNodeIdDirect(builder, &unknown_id);
+    std::vector<flatbuffers::Offset<fb::NamedValue>> events{
+        fb::CreateNamedValueDirect(builder, "tick", &value)};
+    auto send = fb::CreateSendEventsDirect(builder, 42, node, &events);
+    fb::FinishMessageBuffer(builder, fb::CreateMessage(builder, fb::AnyMessage::SendEvents, send.Union()));
+    return {builder.GetBufferPointer(), builder.GetBufferPointer() + builder.GetSize()};
 }
 
 void check_legacy_values(const std::filesystem::path& dir) {
@@ -146,7 +171,8 @@ void probe(unsigned short port, const std::filesystem::path& dir, const std::str
         handshake(socket, request);
         send_frame(socket, frame);
         error_code ec;
-        receive(socket, ec);
+        if(receive_reply(socket, ec))
+            throw std::runtime_error(std::string("Unexpected reply for ") + description);
         // Winsock can report WSAECONNABORTED when the peer rejects an oversized WebSocket message.
         if(ec != asio::error::eof && ec != asio::error::connection_reset &&
            ec != asio::error::connection_aborted && ec != asio::error::not_connected &&
@@ -162,13 +188,32 @@ void probe(unsigned short port, const std::filesystem::path& dir, const std::str
     fb::FinishMessageBuffer(builder, fb::CreateMessage(builder, fb::AnyMessage::Ping));
     expect_disconnect(bytes(builder.GetBufferPointer(), builder.GetBufferPointer() + builder.GetSize()), "missing union payload");
 
-    builder.Clear();
-    const bytes truncated_value{0};
-    std::vector<flatbuffers::Offset<fb::NamedValue>> events{
-        fb::CreateNamedValueDirect(builder, "tick", &truncated_value)};
-    auto send = fb::CreateSendEventsDirect(builder, 42, 0, &events);
-    fb::FinishMessageBuffer(builder, fb::CreateMessage(builder, fb::AnyMessage::SendEvents, send.Union()));
-    expect_disconnect(bytes(builder.GetBufferPointer(), builder.GetBufferPointer() + builder.GetSize()), "truncated FlexBuffer");
+    expect_disconnect(event_frame({0}), "truncated FlexBuffer");
+
+    flexbuffers::Builder flex;
+    const auto map = flex.StartMap();
+    const auto key = flex.Key("x");
+    flex.Int(7);
+    flex.EndMap(map);
+    flex.Finish();
+
+    Stream peer(ctx);
+    connect(peer, port, host);
+    handshake(peer, request);
+    auto malformed = flex.GetBuffer();
+    malformed.at(key + 1) = 'y';  // Replace the key terminator, the only zero in this FlexBuffer.
+    expect_disconnect(event_frame(malformed), "unterminated FlexBuffer key");
+
+    // The other session should still reach event dispatch with the valid map.
+    send_frame(peer, event_frame(flex.GetBuffer()));
+    error_code ec;
+    fb_message_ptr reply = receive_reply(peer, ec);
+    if(ec) throw boost::system::system_error(ec);
+    auto error = reply ? reply.as<fb::Error>() : nullptr;
+    if(!error || error->request_id() != 42 || error->error() != fb::ErrorType::unknown_node)
+        throw std::runtime_error("Expected unknown node response for valid FlexBuffer key");
+    if constexpr(std::is_same_v<Stream, ws_stream>)
+        peer.close(websocket::close_code::normal);
 }
 
 int main(int argc, char** argv) {

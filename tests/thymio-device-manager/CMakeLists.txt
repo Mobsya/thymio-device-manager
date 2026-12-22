@@ -4,6 +4,7 @@ add_executable(tst_thymio-device-manager
     runner.cpp
     aesl.cpp
     discovery.cpp
+    handshake.cpp
     log.cpp
     property.cpp
     variable_reads.cpp

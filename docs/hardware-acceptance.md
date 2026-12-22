@@ -253,6 +253,29 @@ USB reattachment and delivered fresh proximity readings at 22.55 s. New clients
 confirmed the VM was stopped without errors. Both manager runs exited cleanly.
 The test left flash, firmware and pairing unchanged.
 
+## FlatBuffers 26.12.11 wired USB retest on Intel macOS, 2026-12-22
+
+The packaged TDM 1.0.0 passed on macOS 26.7.3 x86-64 with one wired Thymio II
+running firmware 14. The executable's SHA-256 was
+`3dcba183b42b37809705e5d7c516cff5f0d4fc9b10319b8add3ed0c26938bbdf`.
+
+With both FlatBuffers 25.12.19 and 26.12.11, TCP and WebSocket clients using
+tdmclient 0.1.21 negotiated protocol 1, found the same robot and read seven
+horizontal proximity values. Both clients reported 44 variables, 17 events
+and 60 native functions.
+
+To check handshake ordering, both clients connected before USB discovery
+and waited 1.4 seconds before sending the protocol 1 handshake. Both daemon
+versions stalled before the fix. With node notifications deferred until
+handshake completion, both transports returned the handshake and node list
+in order. Ten consecutive daemon smoke tests passed with the robot attached.
+
+On 26.12.11, the TCP client loaded and ran a RAM-only Aseba program. It sent
+`fb_in` with `[-12, 34]` and both clients received the matching `fb_out`
+event. Both observed the top LED's green channel change from 0 to 16 and
+back to 0. Both motor targets stayed at zero. The client stopped the program
+and unlocked the robot. Both clients confirmed a stopped VM without errors.
+
 ## Windows DNS-SD acceptance
 
 Record the Windows edition/build, hostname, network interfaces, client version

@@ -155,12 +155,8 @@ public:
     void on_initialized(boost::system::error_code ec = {}) {
         mLogTrace("on_initialized: {}", ec.message());
 
-        // start listening for incomming messages
         read_message(
             [this](boost::system::error_code ec, fb_message_ptr&& msg) { this->handle_handshake(ec, std::move(msg)); });
-
-        // Subscribe to node change events
-        start_node_monitoring(registery());
     }
 
     template <typename CB>
@@ -1060,8 +1056,9 @@ private:
             return;
         }
 
-        // Once the handshake is complete, send a list of nodes, that will also flush out all pending outgoing
-        // messages
+        // A node update queued before the handshake would block the first write.
+        // Subscribe before taking the snapshot so later changes are delivered too.
+        start_node_monitoring(registery());
         send_full_node_list();
 
         start_sending_pings();
