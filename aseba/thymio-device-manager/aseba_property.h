@@ -1,11 +1,12 @@
 #pragma once
+#include <expected>
 
 #include "error.h"
 #include "property.h"
 
 namespace mobsya {
-inline tl::expected<std::vector<int16_t>, boost::system::error_code> to_aseba_variable(const property& p,
-                                                                                       uint16_t size) {
+inline std::expected<std::vector<int16_t>, boost::system::error_code>
+to_aseba_variable(const property& p, uint16_t size) {
     if(p.is_null() && size == 0) {
         return {};
     }

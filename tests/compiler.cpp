@@ -25,6 +25,11 @@ TEST_CASE("The extracted compiler emits bytecode and rejects invalid programs") 
         }
         REQUIRE(hasThree);
     }
+    SECTION("Unicode identifiers can be declared and referenced") {
+        std::wistringstream source(L"var température = 2\nvar 速度 = température + 1\n");
+        REQUIRE(compiler.compile(source, bytecode, variables, error));
+        REQUIRE(variables == 2);
+    }
     SECTION("undefined variable") {
         std::wistringstream source(L"missing_variable = 42\n");
         REQUIRE_FALSE(compiler.compile(source, bytecode, variables, error));

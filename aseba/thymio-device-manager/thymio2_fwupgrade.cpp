@@ -1,6 +1,7 @@
 #include "thymio2_fwupgrade.h"
-#include <fstream>
-#include <range/v3/algorithm.hpp>
+#include <algorithm>
+#include <iterator>
+#include <sstream>
 
 namespace mobsya {
 namespace details {
@@ -22,11 +23,11 @@ namespace details {
         return (get_uint8(stream) << 8) | get_uint8(stream);
     }
 
-    tl::expected<chunks, hex_file_parse_error> read_hex_file(std::string hex_data) {
+    std::expected<chunks, hex_file_parse_error> read_hex_file(std::string hex_data) {
         std::stringstream ifs(hex_data);
 
         if(ifs.bad())
-            return tl::make_unexpected(hex_file_parse_error::file_error);
+            return std::unexpected(hex_file_parse_error::file_error);
 
         int line_counter = 0;
         uint32_t baseAddress = 0;
@@ -37,7 +38,7 @@ namespace details {
             char c;
             ifs >> c;
             if(c != ':')
-                return tl::make_unexpected(hex_file_parse_error::invalid_record);
+                return std::unexpected(hex_file_parse_error::invalid_record);
 
             uint8_t computedCheckSum = 0;
 
@@ -68,7 +69,7 @@ namespace details {
                     uint8_t checkSum = get_uint8(ifs);
                     computedCheckSum = 1 + ~computedCheckSum;
                     if(checkSum != computedCheckSum)
-                        return tl::make_unexpected(hex_file_parse_error::wrong_checksum);
+                        return std::unexpected(hex_file_parse_error::wrong_checksum);
 
                     // compute address
                     uint32_t address = lowAddress;
@@ -113,7 +114,7 @@ namespace details {
 
                 case 2: {  // extended segment address record
                     if(dataLength != 2)
-                        return tl::make_unexpected(hex_file_parse_error::invalid_record);
+                        return std::unexpected(hex_file_parse_error::invalid_record);
 
                     // read data
                     uint16_t highAddress = get_uint16(ifs);
@@ -128,13 +129,13 @@ namespace details {
                     uint8_t checkSum = get_uint8(ifs);
                     computedCheckSum = 1 + ~computedCheckSum;
                     if(checkSum != computedCheckSum)
-                        return tl::make_unexpected(hex_file_parse_error::invalid_record);
+                        return std::unexpected(hex_file_parse_error::invalid_record);
                     break;
                 }
 
                 case 4: {  // extended linear address record
                     if(dataLength != 2)
-                        return tl::make_unexpected(hex_file_parse_error::invalid_record);
+                        return std::unexpected(hex_file_parse_error::invalid_record);
                     // read data
                     uint16_t highAddress = get_uint16(ifs);
                     computedCheckSum += highAddress;
@@ -147,7 +148,7 @@ namespace details {
                     uint8_t checkSum = get_uint8(ifs);
                     computedCheckSum = 1 + ~computedCheckSum;
                     if(checkSum != computedCheckSum)
-                        return tl::make_unexpected(hex_file_parse_error::wrong_checksum);
+                        return std::unexpected(hex_file_parse_error::wrong_checksum);
                     break;
                 }
 
@@ -164,25 +165,25 @@ namespace details {
                     uint8_t checkSum = get_uint8(ifs);
 
                     if(checkSum != computedCheckSum)
-                        return tl::make_unexpected(hex_file_parse_error::wrong_checksum);
+                        return std::unexpected(hex_file_parse_error::wrong_checksum);
                 }
 
                 break;
 
 
-                default: return tl::make_unexpected(hex_file_parse_error::unknown_record);
+                default: return std::unexpected(hex_file_parse_error::unknown_record);
             }
 
             line_counter++;
         }
 
-        return tl::make_unexpected(hex_file_parse_error::file_truncated);
+        return std::unexpected(hex_file_parse_error::file_truncated);
     }
 
-    tl::expected<page_map, hex_file_parse_error> extract_pages_from_hex(std::string hex_data) {
+    std::expected<page_map, hex_file_parse_error> extract_pages_from_hex(std::string hex_data) {
         auto res = read_hex_file(hex_data);
         if(!res.has_value())
-            return tl::make_unexpected(res.error());
+            return std::unexpected(res.error());
 
         const auto& chunks = res.value();
         page_map pages;

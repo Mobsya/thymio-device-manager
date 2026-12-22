@@ -6,10 +6,9 @@
 #include "uuid_provider.h"
 #include "aseba_property.h"
 #include "aesl_parser.h"
-#include <range/v3/view/filter.hpp>
-#include <range/v3/view/transform.hpp>
-#include <range/v3/view/indirect.hpp>
-#include <range/v3/algorithm.hpp>
+#include <algorithm>
+#include <ranges>
+#include <set>
 
 namespace mobsya {
 
@@ -177,9 +176,9 @@ boost::system::error_code group::load_code(std::string_view data, fb::Programmin
     m_scratchpads.clear();
 
     for(const auto& node : *nodes) {
-        auto& s = variant_ns::visit(
+        auto& s = std::visit(
             overloaded{
-                [this, &node](variant_ns::monostate) -> scratchpad& {
+                [this, &node](std::monostate) -> scratchpad& {
                     return find_or_create_scratch_pad({}, node.name, {});
                 },
                 [this, &node](node_id id) -> scratchpad& { return find_or_create_scratch_pad(id, node.name, {}); },
@@ -259,37 +258,35 @@ void group::assign_scratchpads() {
     std::set<scratchpad*> modified;
 
     const auto all_nodes = nodes();
-    auto connected_nodes = all_nodes | ranges::view::indirect | ranges::view::remove_if([](const auto& node) {
-                               return node.get_status() == aseba_node::status::disconnected ||
-                                   node.get_status() == aseba_node::status::connected;
-                           });
-
-    auto connected_nodes_ids = connected_nodes | ranges::view::transform([](const auto& node) { return node.uuid(); });
+    auto connected_nodes = all_nodes
+        | std::views::transform([](const auto& node) -> const aseba_node& { return *node; })
+        | std::views::filter([](const aseba_node& node) {
+              return node.get_status() != aseba_node::status::disconnected &&
+                  node.get_status() != aseba_node::status::connected;
+          });
 
     for(scratchpad& s : m_scratchpads) {
-        if(ranges::find(connected_nodes_ids, s.nodeid) == ranges::end(connected_nodes_ids)) {
+        if(std::ranges::find(connected_nodes, s.nodeid, &aseba_node::uuid) == connected_nodes.end()) {
             s.nodeid = {};
             modified.insert(&s);
         }
     }
 
     auto free_nodes = [&] {
-        auto used = m_scratchpads | ranges::view::transform([](const scratchpad& s) { return s.nodeid; }) |
-            ranges::view::remove_if([](const node_id& id) { return id.is_nil(); }) | ranges::to_<std::vector>();
-        return connected_nodes | ranges::view::remove_if([used](const aseba_node& node) {
-                   return ranges::find(used, node.uuid()) != ranges::end(used);
-               });
-    };
-
-    auto to_assign = [&] {
-        return m_scratchpads | ranges::view::remove_if([](const scratchpad& s) { return !s.nodeid.is_nil(); });
+        auto used = m_scratchpads | std::views::transform(&scratchpad::nodeid)
+            | std::views::filter([](const node_id& id) { return !id.is_nil(); })
+            | std::ranges::to<std::vector>();
+        return connected_nodes | std::views::filter([used = std::move(used)](const aseba_node& node) {
+            return std::ranges::find(used, node.uuid()) == used.end();
+        });
     };
 
     auto assign = [&](auto&& predicate) {
         for(auto&& n : free_nodes()) {
-            auto v = to_assign();
-            const auto it = ranges::find_if(v, [&n, &predicate](const scratchpad& s) { return predicate(n, s); });
-            if(it != ranges::end(v)) {
+            const auto it = std::ranges::find_if(m_scratchpads, [&](const scratchpad& s) {
+                return s.nodeid.is_nil() && predicate(n, s);
+            });
+            if(it != m_scratchpads.end()) {
                 it->nodeid = n.uuid();
                 modified.insert(&(*it));
             }
@@ -300,11 +297,13 @@ void group::assign_scratchpads() {
     assign([](const aseba_node& n, const scratchpad& s) { return s.aseba_id == n.native_id(); });
     assign([](const aseba_node& n, const scratchpad& s) { return s.name == n.friendly_name(); });
 
-    for(auto&& s : to_assign()) {
-        auto v = free_nodes();
-        if(ranges::empty(v))
+    for(auto& s : m_scratchpads) {
+        if(!s.nodeid.is_nil())
+            continue;
+        auto available = free_nodes();
+        if(available.empty())
             return;
-        s.nodeid = ranges::begin(v)->uuid();
+        s.nodeid = available.front().uuid();
         modified.insert(&s);
     }
 

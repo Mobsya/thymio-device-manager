@@ -11,4 +11,9 @@ TEST_CASE("Test utf8 chars [utf8]") {
     REQUIRE(is_utf8_alpha_num(L'ä'));
     REQUIRE(is_utf8_alpha_num(L'ǔ'));
     REQUIRE(is_utf8_alpha_num(L'Ĵ'));
+    REQUIRE(is_utf8_alpha_num(L'中'));
+    REQUIRE(is_utf8_alpha_num(L'٣'));
+    REQUIRE_FALSE(is_utf8_alpha_num(L' '));
+    REQUIRE_FALSE(is_utf8_alpha_num(L'×'));
+    REQUIRE_FALSE(is_utf8_alpha_num(static_cast<wchar_t>(-1)));
 }

@@ -69,9 +69,9 @@ std::size_t usb_device_service::read_channel_chunk_size(const implementation_typ
     return impl.read_size;
 }
 
-tl::expected<void, boost::system::error_code> usb_device_service::open(implementation_type& impl) {
+std::expected<void, boost::system::error_code> usb_device_service::open(implementation_type& impl) {
     if(impl.handle)
-        return tl::make_unexpected(boost::asio::error::already_open);
+        return std::unexpected(boost::asio::error::already_open);
 
     impl.in_address = impl.out_address = impl.read_size = impl.write_size = 0;
     auto res = libusb_open(impl.device, &impl.handle);
@@ -274,7 +274,7 @@ void swap(usb_device& a, usb_device& b) {
     std::swap(a.m_transfer_pool, b.m_transfer_pool);
 }
 
-tl::expected<void, boost::system::error_code> usb_device::open() {
+std::expected<void, boost::system::error_code> usb_device::open() {
     return this->get_service().open(this->get_implementation());
 }
 

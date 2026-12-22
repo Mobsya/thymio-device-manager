@@ -18,5 +18,5 @@ TEST_CASE("Manager advertisements fit in one DNS-SD instance label") {
     REQUIRE(name(runner + "2") != name(runner));
 
     const std::string stem(28, 'a');
-    REQUIRE(name(stem + u8"\u00e9" + std::string(12, 'b')) == prefix + stem + "-eacb6bea");
+    REQUIRE(name(stem + "\xc3\xa9" + std::string(12, 'b')) == prefix + stem + "-eacb6bea");
 }

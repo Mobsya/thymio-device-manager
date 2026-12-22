@@ -51,7 +51,6 @@ add_library(thymio-device-manager-lib STATIC
     property.h
     property_flexbuffer.h
     property_flexbuffer.cpp
-    variant_compat.h
 )
 
 if(WIN32)
@@ -83,7 +82,7 @@ elseif(APPLE)
 else()
     target_sources(thymio-device-manager-lib PRIVATE
         usbserver.cpp usbacceptor.cpp usbdevice.cpp)
-    target_compile_definitions(thymio-device-manager-lib PUBLIC MOBSYA_TDM_ENABLE_USB USE_MPARK)
+    target_compile_definitions(thymio-device-manager-lib PUBLIC MOBSYA_TDM_ENABLE_USB)
     target_link_libraries(thymio-device-manager-lib PUBLIC tdm_libusb)
 endif()
 
@@ -102,11 +101,8 @@ target_link_libraries(thymio-device-manager-lib PUBLIC
     Boost::date_time
     Boost::thread
     spdlog
-    tl_expected
     fmt-header-only
-    mpark_variant
     pugixml
-    range-v3
     OpenSSL::SSL
     OpenSSL::Crypto)
 

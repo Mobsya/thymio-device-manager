@@ -24,10 +24,8 @@
 #include <cstdlib>
 #include <sstream>
 #include <ostream>
-#include <cctype>
 #include <cstdio>
 #include <cwctype>
-#include <locale>
 
 namespace Aseba {
 #ifdef ANDROID

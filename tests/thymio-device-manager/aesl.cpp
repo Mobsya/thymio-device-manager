@@ -161,10 +161,10 @@ TEST_CASE("nodes", "[aesl]") {
         auto nodes = *res->nodes();
         REQUIRE(nodes.size() == 4);
         REQUIRE(nodes[0].name == "foo");
-        REQUIRE(variant_ns::holds_alternative<uint16_t>(nodes[0].id));
-        REQUIRE(variant_ns::holds_alternative<mobsya::node_id>(nodes[1].id));
-        REQUIRE(variant_ns::holds_alternative<mobsya::node_id>(nodes[2].id));
-        REQUIRE(variant_ns::get<uint16_t>(nodes[0].id) == 2);
+        REQUIRE(std::holds_alternative<uint16_t>(nodes[0].id));
+        REQUIRE(std::holds_alternative<mobsya::node_id>(nodes[1].id));
+        REQUIRE(std::holds_alternative<mobsya::node_id>(nodes[2].id));
+        REQUIRE(std::get<uint16_t>(nodes[0].id) == 2);
         REQUIRE(nodes[0].code == "test");
         REQUIRE(nodes[3].code == "test");
     }

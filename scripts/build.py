@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build TDM. Actions: deps, configure, build, test, package, universal, source, clean.
 
-Requires CMake >= 3.25, Ninja, a C++17 compiler, curl, Perl, and GNU Make.
-Windows additionally requires the VS 2022 x64 developer environment and NASM.
+Requires CMake >= 3.25, Ninja, a C++23 compiler and standard library, curl, Perl, and GNU Make.
+Windows additionally requires the VS 2026 x64 developer environment (MSVC 14.52+) and NASM.
 """
 import argparse
 import hashlib

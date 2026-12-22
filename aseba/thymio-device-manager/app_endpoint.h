@@ -831,9 +831,7 @@ private:
             return;
         }
         auto& service = boost::asio::use_service<wireless_configurator_service>(this->m_ctx);
-        tl::expected<std::reference_wrapper<const wireless_configurator_service::dongle>,
-                     wireless_configurator_service::configure_error>
-            res = service.configure_dongle(dongle_id, network_id, channel);
+        auto res = service.configure_dongle(dongle_id, network_id, channel);
         if(!res.has_value()) {
             mLogWarn("pair_thymio2_and_dongle: writing dongle failed", robot_id);
             write_message(create_error_response(request_id, fb::ErrorType::thymio2_pairing_write_dongle_failed));

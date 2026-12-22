@@ -10,7 +10,7 @@
 #include "aseba_node.h"
 #include "log.h"
 #include "group.h"
-#include "variant_compat.h"
+#include <variant>
 #include "utils.h"
 #include "thymio2_fwupgrade.h"
 #include "uuid_provider.h"
@@ -234,11 +234,11 @@ private:
                 boost::asio::bind_executor(m_strand, [that](boost::system::error_code ec) { that->handle_write(ec); });
 
             auto& message = *(m_msg_queue.front().first);
-            variant_ns::visit(overloaded{[](variant_ns::monostate&) {},
-                                         [&cb, &message](auto& underlying) {
-                                             mobsya::async_write_aseba_message(underlying, message, std::move(cb));
-                                         }},
-                              m_endpoint.ep());
+            std::visit(overloaded{[](std::monostate&) {},
+                                  [&cb, &message](auto& underlying) {
+                                      mobsya::async_write_aseba_message(underlying, message, std::move(cb));
+                                  }},
+                       m_endpoint.ep());
         }
     }
 

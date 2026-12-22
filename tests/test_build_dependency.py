@@ -13,7 +13,7 @@ recipe = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(recipe)
 
 
-class OpenSSLEnvironmentTests(unittest.TestCase):
+class DependencyRecipeTests(unittest.TestCase):
     make_environment = {
         'MAKE': 'make',
         'MAKEFLAGS': ' -- JOBS=2 PRESET=windows-x64 PYTHON=python',
@@ -23,11 +23,11 @@ class OpenSSLEnvironmentTests(unittest.TestCase):
         'GNUMAKEFLAGS': '--output-sync',
     }
 
-    def commands(self, platform):
+    def commands(self, platform, dependency='openssl'):
         environment = dict(self.make_environment)
         environment.update(PATH='fixture-tools', PERL=r'C:\Strawberry\perl\bin\perl.exe',
                            INCLUDE='msvc-include', LIB='msvc-lib')
-        argv = ['build_dependency.py', 'openssl', '--source', '.', '--prefix', '.',
+        argv = ['build_dependency.py', dependency, '--source', '.', '--prefix', '.',
                 '--arch', 'x86_64', '--deployment-target', '11.0', '--jobs', '2']
         calls = []
         with patch.dict(os.environ, environment, clear=True), \
@@ -37,6 +37,14 @@ class OpenSSLEnvironmentTests(unittest.TestCase):
             recipe.main()
             self.assertEqual(dict(os.environ), environment)
         return calls, environment
+
+    def test_boost_uses_cpp23(self):
+        for platform in ['linux', 'darwin', 'win32']:
+            with self.subTest(platform=platform), patch.object(recipe.shutil, 'copytree'):
+                calls, _ = self.commands(platform, 'boost')
+                command = calls[-1][0]
+                self.assertIn('cxxstd=23', command)
+                self.assertEqual('cxxflags=/std:c++23' in command, platform == 'win32')
 
     def test_windows_excludes_outer_make_settings(self):
         calls, original = self.commands('win32')

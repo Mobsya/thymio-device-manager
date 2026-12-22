@@ -1,5 +1,3 @@
-set(CMAKE_CXX_STANDARD 17)
-
 add_executable(tst_thymio-device-manager
     runner.cpp
     aesl.cpp

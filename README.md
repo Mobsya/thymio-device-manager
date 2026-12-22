@@ -41,8 +41,10 @@ in macOS Privacy & Security before execution.
 
 ## Build locally
 
-Requirements: Python 3.9+, CMake 3.25+, Ninja, curl, Perl, GNU Make, and a C++17
-compiler. Sources are fetched at exact revisions with SHA-256 verification.
+Building requires Python 3.9+, CMake 3.25+, Ninja, curl, Perl, GNU Make, and a
+C++23 compiler and standard library.
+Use GCC 14 or newer on Linux, Xcode 15.3 or newer on macOS, or MSVC 14.52
+or newer on Windows. Sources are fetched at exact revisions with SHA-256 verification.
 The first build downloads approximately 332 MB and needs several GB of disk space.
 No installed Boost, OpenSSL, Aseba checkout, or Git submodules are needed.
 
@@ -84,9 +86,10 @@ make universal JOBS=4
 It executes the package startup check on the host architecture. CI tests each
 architecture natively and tests the combined executable on both.
 
-Windows: install Visual Studio 2022 Build Tools with Desktop development with C++,
-Python, CMake, Ninja, GNU Make, Strawberry Perl and NASM. Put them on PATH and run in an **x64
-Native Tools Command Prompt for VS 2022**:
+On Windows, install Visual Studio 2026 Build Tools with Desktop development
+with C++ and MSVC 14.52 or newer. Install Python, CMake, Ninja, GNU Make,
+Strawberry Perl and NASM, then add them to PATH. Run these commands in an
+**x64 Native Tools Command Prompt for VS 2026**.
 
 ```bat
 set "PERL=C:\Strawberry\perl\bin\perl.exe"
@@ -98,8 +101,7 @@ make package PYTHON=python JOBS=4
 Adjust `PERL` if Strawberry Perl is installed elsewhere. This selects the native
 Windows interpreter even when Git Bash's Perl is also on PATH.
 
-GNU Make is only the command interface;
-the compiler is MSVC, not MinGW. Python can also invoke every action directly:
+GNU Make invokes the build scripts. Python can also invoke every action directly, for example
 `python scripts/build.py build --preset windows-x64 --jobs 4`.
 
 | Command | Result |

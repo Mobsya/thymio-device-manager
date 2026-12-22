@@ -10,5 +10,5 @@ add_library(asebacommon STATIC
 )
 
 set_target_properties(asebacommon PROPERTIES VERSION ${LIB_VERSION_STRING})
-target_link_libraries(asebacommon PUBLIC aseba_conf)
+target_link_libraries(asebacommon PUBLIC aseba_conf PRIVATE Boost::headers)
 

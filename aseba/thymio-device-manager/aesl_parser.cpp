@@ -17,11 +17,11 @@ aesl_parser::expected<std::map<std::string, property>> aesl_parser::constants() 
         std::string n = node.node().attribute("name").as_string();
         auto v = node.node().attribute("value");
         if(n.empty() || v.empty()) {
-            return tl::make_unexpected(error::invalid_constant_declaration);
+            return std::unexpected(error::invalid_constant_declaration);
         }
         auto value = lexical_cast<int16_t>(v.as_string());
         if(!value)
-            return tl::make_unexpected(error::invalid_constant_type);
+            return std::unexpected(error::invalid_constant_type);
         properties.insert_or_assign(n, *value);
     }
     return properties;
@@ -35,7 +35,7 @@ aesl_parser::expected<std::vector<event>> aesl_parser::global_events() const {
         auto n = node.node().attribute("name");
         auto s = node.node().attribute("size");
         if(!n || !s) {
-            return tl::make_unexpected(error::invalid_event_declaration);
+            return std::unexpected(error::invalid_event_declaration);
         }
         std::string name = n.as_string();
         auto size = lexical_cast<uint64_t>(s.as_string());
@@ -44,7 +44,7 @@ aesl_parser::expected<std::vector<event>> aesl_parser::global_events() const {
             continue;
         }
         // TODO: support font non-int constant
-        return tl::make_unexpected(error::invalid_event_type);
+        return std::unexpected(error::invalid_event_type);
     }
     return events;
 }
@@ -59,7 +59,7 @@ aesl_parser::expected<std::vector<aesl_parser::node_info>> aesl_parser::nodes() 
         auto id_attr = node.node().attribute("nodeId");
         auto txt = node.node().text();
         if(txt.empty()) {
-            return tl::make_unexpected(error::invalid_event_type);
+            return std::unexpected(error::invalid_event_type);
         }
         node_info node_info;
         node_info.name = std::optional<std::string>{std::string(name_attr.as_string())};
@@ -75,7 +75,7 @@ aesl_parser::expected<std::vector<aesl_parser::node_info>> aesl_parser::nodes() 
                 node_info.id = *id;
         }
         if(id_attr && node_info.id.index() == 0) {
-            return tl::make_unexpected(error::invalid_event_type);
+            return std::unexpected(error::invalid_event_type);
         }
         nodes.emplace_back(node_info);
     }
@@ -83,12 +83,12 @@ aesl_parser::expected<std::vector<aesl_parser::node_info>> aesl_parser::nodes() 
 }
 
 
-tl::expected<aesl_parser, pugi::xml_parse_status> load_aesl(std::string_view data) {
+std::expected<aesl_parser, pugi::xml_parse_status> load_aesl(std::string_view data) {
     pugi::xml_document doc;
     auto res = doc.load_buffer(data.data(), data.size(), pugi::parse_default, pugi::encoding_utf8);
     if(!res) {
         mLogError("{}", res.description());
-        return tl::make_unexpected(res.status);
+        return std::unexpected(res.status);
     }
     return aesl_parser(std::move(doc));
 }

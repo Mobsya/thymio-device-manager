@@ -9,13 +9,6 @@
       "sha256": "ccd461f4d8ba9e5b86c5c3a16c38692cdcde506ba02b4c4889adccdd729d6702",
       "kind": "archive"
     },
-    "expected": {
-      "url": "https://codeload.github.com/TartanLlama/expected/tar.gz/3d741708b967b83ca1e2888239196c4a67f9f9b0",
-      "revision": "3d741708b967b83ca1e2888239196c4a67f9f9b0",
-      "file": "expected.tar.gz",
-      "sha256": "a871aa846d7bb3287c68973581fd0d2f8224a9b9c34c64e36032425096c659b2",
-      "kind": "archive"
-    },
     "flatbuffers": {
       "url": "https://codeload.github.com/google/flatbuffers/tar.gz/refs/tags/v26.12.11",
       "revision": "v26.12.11",
@@ -37,25 +30,11 @@
       "sha256": "fea36f34f9156400209595e300840767ab1a385ede1dc7ee893015aea9c6dbaf",
       "kind": "archive"
     },
-    "variant": {
-      "url": "https://codeload.github.com/mpark/variant/tar.gz/0467c3caa408c7fccb09deafad29347bfd3d765a",
-      "revision": "0467c3caa408c7fccb09deafad29347bfd3d765a",
-      "file": "variant.tar.gz",
-      "sha256": "ecc01c47707450cd3631f9912fa24e008f93e5964d14cc2be997ee6be45e62ae",
-      "kind": "archive"
-    },
     "pugixml": {
       "url": "https://github.com/zeux/pugixml/releases/download/v1.16/pugixml-1.16.tar.gz",
       "revision": "1.16",
       "file": "pugixml-1.16.tar.gz",
       "sha256": "4cee1ca4aad395170f4c7a07824f3bdd41f28316c6e1e1090a1425b278ec0b4b",
-      "kind": "archive"
-    },
-    "range_v3": {
-      "url": "https://codeload.github.com/ericniebler/range-v3/tar.gz/1af081d86f74af83026e111d4463803637f75e58",
-      "revision": "1af081d86f74af83026e111d4463803637f75e58",
-      "file": "range_v3.tar.gz",
-      "sha256": "4e2815711436f5de1af10025c63cf39a184e463cc01ad95e3201037e32d2d150",
       "kind": "archive"
     },
     "spdlog": {

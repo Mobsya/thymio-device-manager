@@ -44,13 +44,16 @@ def main():
             run(['sh', './bootstrap.sh'], source, env)
             command = [str(source / 'b2')]
         command += ['install', '--prefix=' + str(prefix), '--layout=system', '--disable-icu', '-j' + args.jobs,
-                    'link=static', 'variant=release', 'threading=multi', 'address-model=64', 'cxxstd=17']
-        if mac:
+                    'link=static', 'variant=release', 'threading=multi', 'address-model=64', 'cxxstd=23']
+        if windows:
+            # Boost 1.93's MSVC toolset has no switch mapping for cxxstd=23.
+            command += ['cxxflags=/std:c++23']
+        elif mac:
             flags = f'-arch {args.arch} -mmacosx-version-min={args.deployment_target}'
             command += ['toolset=clang', 'architecture=' + ('arm' if args.arch == 'arm64' else 'x86'),
-                        'cxxflags=' + flags + ' -fPIC -Wno-enum-constexpr-conversion -D_LIBCPP_ENABLE_CXX17_REMOVED_UNARY_BINARY_FUNCTION',
+                        'cxxflags=' + flags + ' -fPIC',
                         'cflags=' + flags + ' -fPIC', 'linkflags=' + flags]
-        elif not windows:
+        else:
             command += ['cxxflags=-fPIC', 'cflags=-fPIC']
         command += ['--with-' + component for component in
                     ['atomic', 'chrono', 'date_time', 'filesystem', 'program_options', 'regex', 'thread']]

@@ -2,9 +2,13 @@ cmake_minimum_required(VERSION 3.25)
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION.txt" TDM_VERSION LIMIT_COUNT 1)
 project(ThymioDeviceManager VERSION ${TDM_VERSION} LANGUAGES C CXX)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+if(MSVC AND MSVC_VERSION GREATER_EQUAL 1952)
+  # Older CMake releases map C++23 to the rolling /std:c++latest mode.
+  set(CMAKE_CXX23_STANDARD_COMPILE_OPTION "/std:c++23")
+endif()
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 # Apple Clang adds /usr/local/include as a normal include directory. Pinned
 # imported dependencies must precede it rather than being searched as system headers.
@@ -45,8 +49,7 @@ if(MSVC)
   target_compile_definitions(aseba_conf INTERFACE WIN32_LEAN_AND_MEAN NOMINMAX BOOST_USE_WINDOWS_H
     _CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_WARNINGS _USE_MATH_DEFINES _WIN32_WINNT=0x0A00 UNICODE _UNICODE)
 elseif(APPLE)
-  target_compile_definitions(aseba_conf INTERFACE _LIBCPP_ENABLE_CXX17_REMOVED_UNARY_BINARY_FUNCTION)
-  target_compile_options(aseba_conf INTERFACE -Wno-enum-constexpr-conversion -fno-aligned-allocation)
+  target_compile_options(aseba_conf INTERFACE -fno-aligned-allocation)
 endif()
 
 include(cmake/Dependencies.cmake)

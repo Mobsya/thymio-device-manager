@@ -1,7 +1,8 @@
 #include "thymio2_fwupgrade.h"
 #include "log.h"
-#include "range/v3/span.hpp"
 #include "error.h"
+#include <algorithm>
+#include <span>
 
 #if defined(__APPLE__) or defined(__linux__)
 #    include <sys/file.h>
@@ -104,12 +105,13 @@ namespace details {
             return {};
         }
 
-        boost::system::error_code write(libusb_device_handle* h, ranges::span<unsigned char> data, int& written) {
-            auto res = libusb_bulk_transfer(h, 0x02, data.data(), data.size(), &written, 200);
+        boost::system::error_code write(libusb_device_handle* h, std::span<const unsigned char> data, int& written) {
+            // libusb takes a mutable pointer for both IN and OUT transfers.
+            auto res = libusb_bulk_transfer(h, 0x02, const_cast<unsigned char*>(data.data()), data.size(), &written, 200);
             return usb::make_error_code(res);
         }
 
-        boost::system::error_code read(libusb_device_handle* h, ranges::span<unsigned char> data, int& read,
+        boost::system::error_code read(libusb_device_handle* h, std::span<unsigned char> data, int& read,
                                        int timeout_ms = 100) {
 
             auto res = libusb_bulk_transfer(h, 0x82, data.data(), data.size(), &read, timeout_ms);
@@ -173,15 +175,15 @@ namespace details {
             return {};
         }
 
-        tl::expected<boost::asio::serial_port::native_handle_type, boost::system::error_code>
+        std::expected<boost::asio::serial_port::native_handle_type, boost::system::error_code>
         make_serial_device(std::string path) {
             auto fd = open(path.c_str(), O_RDWR);
             if(fd == -1)
-                return tl::make_unexpected(
+                return std::unexpected(
                     boost::system::error_code{static_cast<int>(errno), boost::system::system_category()});
             if(::flock(fd, LOCK_EX | LOCK_NB) != 0) {
                 close(fd);
-                return tl::make_unexpected(
+                return std::unexpected(
                     boost::system::error_code{static_cast<int>(errno), boost::system::system_category()});
             }
             reset_device(fd);
@@ -189,14 +191,14 @@ namespace details {
         }
 
         boost::system::error_code write(boost::asio::serial_port::native_handle_type h,
-                                        ranges::span<unsigned char> data, native_size_type& written) {
+                                        std::span<const unsigned char> data, native_size_type& written) {
             written = ::write(h, data.data(), data.size());
             if(written >= 1)
                 return {};
             return boost::system::error_code{static_cast<int>(errno), boost::system::system_category()};
         }
 
-        boost::system::error_code read(boost::asio::serial_port::native_handle_type h, ranges::span<unsigned char> data,
+        boost::system::error_code read(boost::asio::serial_port::native_handle_type h, std::span<unsigned char> data,
                                        native_size_type& read, int timeout_ms = 100) {
 
             read = 0;
@@ -300,12 +302,12 @@ namespace details {
             return {};
         }
 
-        tl::expected<boost::asio::serial_port::native_handle_type, boost::system::error_code>
+        std::expected<boost::asio::serial_port::native_handle_type, boost::system::error_code>
         make_serial_device(std::string path) {
             mLogInfo("Opening device: {}", path);
             auto handle = CreateFileA(path.c_str(), GENERIC_WRITE | GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
             if(handle == nullptr) {
-                return tl::make_unexpected(
+                return std::unexpected(
                     boost::system::error_code{static_cast<int>(GetLastError()), boost::system::system_category()});
             }
             reset_device(handle);
@@ -319,7 +321,7 @@ namespace details {
         }
 
         boost::system::error_code write(boost::asio::serial_port::native_handle_type h,
-                                        ranges::span<unsigned char> data, native_size_type& written) {
+                                        std::span<const unsigned char> data, native_size_type& written) {
             auto r = WriteFile(h, data.data(), int(data.size()), &written, nullptr);
             if(!r) {
                 return boost::system::error_code{static_cast<int>(errno), boost::system::system_category()};
@@ -327,7 +329,7 @@ namespace details {
             return {};
         }
 
-        boost::system::error_code read(boost::asio::serial_port::native_handle_type h, ranges::span<unsigned char> data,
+        boost::system::error_code read(boost::asio::serial_port::native_handle_type h, std::span<unsigned char> data,
                                        native_size_type& read, int timeout_ms = 100) {
 
             if(!ReadFile(h, data.data(), int(data.size()), &read, nullptr)) {
@@ -338,7 +340,7 @@ namespace details {
 #    endif
 
 
-        tl::expected<boost::asio::serial_port::native_handle_type, boost::system::error_code>
+        std::expected<boost::asio::serial_port::native_handle_type, boost::system::error_code>
         try_make_serial_device(std::string path) {
             auto h = make_serial_device(path);
             int i = 0;
@@ -413,16 +415,16 @@ namespace details {
         }
 
         template <typename Device>
-        boost::system::error_code send_page(Device handle, int dest, int page, const std::vector<uint8_t>& data) {
+        boost::system::error_code send_page(Device handle, int dest, int page, std::span<const uint8_t> data) {
             mLogInfo("[Firmware update] {} : Sending page {}", dest, page);
             Aseba::BootloaderWritePage m(dest);
             m.pageNumber = page;
             write(handle, m);
             size_t total = 0;
             while(total < data.size()) {
-                auto s = std::min(int(data.size()), 64);
+                const auto size = std::min<std::size_t>(data.size() - total, 64);
                 native_size_type res_size = 0;
-                auto err = write(handle, ranges::span(((unsigned char*)data.data() + total), s), res_size);
+                auto err = write(handle, data.subspan(total, size), res_size);
                 total += res_size;
                 if(err) {
                     mLogInfo("Writting chunk {}/{} failed: {}", total, data.size(), err.message());

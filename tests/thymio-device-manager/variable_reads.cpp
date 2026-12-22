@@ -82,6 +82,28 @@ struct variable_read_peer {
     }
 };
 
+TEST_CASE("Scratchpads match a node by ID before using the first free slot") {
+    variable_read_peer peer;
+    Aseba::Description description;
+    description.name = L"test node";
+    description.protocolVersion = 5;
+    peer.send(description);
+    peer.wait_for([&] { return !peer.endpoint->nodes().empty(); });
+
+    const auto node = peer.endpoint->nodes().front();
+    const auto group = peer.endpoint->group();
+    const auto language = mobsya::fb::ProgrammingLanguage::Aesl;
+    REQUIRE_FALSE(group->load_code(R"(<network><node name="other">a</node>
+                                      <node name="target" nodeId="1">b</node></network>)", language));
+    REQUIRE(group->scratchpads().size() == 2);
+    CHECK(group->scratchpads()[0].nodeid.is_nil());
+    CHECK(group->scratchpads()[1].nodeid == node->uuid());
+
+    REQUIRE_FALSE(group->load_code(R"(<network><node name="other">a</node></network>)", language));
+    REQUIRE(group->scratchpads().size() == 1);
+    CHECK(group->scratchpads()[0].nodeid == node->uuid());
+}
+
 TEST_CASE("Firmware and polling reads cover large arrays within the declared variable memory") {
     variable_read_peer peer;
     Aseba::Description description;

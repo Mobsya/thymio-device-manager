@@ -12,12 +12,12 @@ namespace mobsya {
 
 void aseba_device::cancel_all_ops() {
     boost::system::error_code ec;
-    variant_ns::visit(overloaded{[](variant_ns::monostate&) {},
+    std::visit(overloaded{[](std::monostate&) {},
 #ifdef MOBSYA_TDM_ENABLE_USB
-                                 [](usb_device& underlying) { underlying.cancel(); },
+                          [](usb_device& underlying) { underlying.cancel(); },
 #endif
-                                 [&ec](auto& underlying) { underlying.cancel(ec); }},
-                      m_endpoint);
+                          [&ec](auto& underlying) { underlying.cancel(ec); }},
+               m_endpoint);
 }
 
 aseba_device::~aseba_device() {
@@ -29,8 +29,8 @@ aseba_device::aseba_device(aseba_device&& o) {
 }
 
 void aseba_device::free_endpoint() {
-    variant_ns::visit(
-        overloaded{[](variant_ns::monostate&) {},
+    std::visit(
+        overloaded{[](std::monostate&) {},
                    [this](tcp_socket&) {
                        boost::asio::post(get_executor(), [&ctx = get_executor().context()] {
                            boost::asio::use_service<aseba_tcp_acceptor>(ctx).prune_expired();
@@ -69,37 +69,37 @@ void aseba_device::free_endpoint() {
 }
 
 void aseba_device::stop() {
-    variant_ns::visit(overloaded{[](variant_ns::monostate&) {}, [](tcp_socket& socket) {
-                                     boost::system::error_code e;
-                                     socket.cancel(e);
-                                 }
+    std::visit(overloaded{[](std::monostate&) {}, [](tcp_socket& socket) {
+                              boost::system::error_code e;
+                              socket.cancel(e);
+                          }
 #ifdef MOBSYA_TDM_ENABLE_SERIAL
-                                 ,
-                                 [](mobsya::usb_serial_port& d) {
-                                     boost::system::error_code ec;
-                                     d.cancel(ec);
-                                 }
+                          ,
+                          [](mobsya::usb_serial_port& d) {
+                              boost::system::error_code ec;
+                              d.cancel(ec);
+                          }
 #endif
 #ifdef MOBSYA_TDM_ENABLE_USB
-                                 ,
-                                 [](mobsya::usb_device& d) { d.cancel(); }
+                          ,
+                          [](mobsya::usb_device& d) { d.cancel(); }
 #endif
-                      },
-                      m_endpoint);
+               },
+               m_endpoint);
 }
 
 void aseba_device::close() {
-    variant_ns::visit(overloaded{[](variant_ns::monostate&) {}, [](tcp_socket&) {}
+    std::visit(overloaded{[](std::monostate&) {}, [](tcp_socket&) {}
 #ifdef MOBSYA_TDM_ENABLE_SERIAL
-                                 ,
-                                 [](mobsya::usb_serial_port& d) { d.close(); }
+                          ,
+                          [](mobsya::usb_serial_port& d) { d.close(); }
 #endif
 #ifdef MOBSYA_TDM_ENABLE_USB
-                                 ,
-                                 [](mobsya::usb_device& d) { d.close(); }
+                          ,
+                          [](mobsya::usb_device& d) { d.close(); }
 #endif
-                      },
-                      m_endpoint);
+               },
+               m_endpoint);
 }
 
 }  // namespace mobsya

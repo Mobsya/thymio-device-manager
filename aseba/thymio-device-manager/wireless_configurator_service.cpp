@@ -1,6 +1,6 @@
 ﻿#include "wireless_configurator_service.h"
-#include <range/v3/algorithm.hpp>
-#include <range/v3/view/map.hpp>
+#include <algorithm>
+#include <ranges>
 #include <boost/thread.hpp>
 #include "aseba_node_registery.h"
 #include "serialacceptor.h"
@@ -43,11 +43,11 @@ void wireless_configurator_service::disable() {
 void wireless_configurator_service::register_configurable_dongle(aseba_device&& d) {
     usb_device_key id;
 #ifdef MOBSYA_TDM_ENABLE_USB
-    if(variant_ns::holds_alternative<usb_device>(d.ep())) {
+    if(std::holds_alternative<usb_device>(d.ep())) {
         id = libusb_get_device(d.usb().native_handle());
     }
 #else
-    if(variant_ns::holds_alternative<usb_serial_port>(d.ep())) {
+    if(std::holds_alternative<usb_serial_port>(d.ep())) {
         id = d.serial().device_path();
     }
 #endif
@@ -79,7 +79,7 @@ void wireless_configurator_service::device_unplugged(usb_device_key k) {
 auto wireless_configurator_service::dongles() const -> std::vector<std::reference_wrapper<const dongle>> {
     std::vector<std::reference_wrapper<const dongle>> v;
 
-    for(auto&& e : m_dongles | ranges::view::values) {
+    for(auto&& e : m_dongles | std::views::values) {
         v.emplace_back(e);
     }
     return v;
@@ -96,7 +96,7 @@ bool wireless_configurator_service::sync(dongle& dongle, bool flash) {
     boost::system::error_code ec;
     boost::this_thread::sleep_for(boost::chrono::milliseconds(100));
 #ifdef MOBSYA_TDM_ENABLE_SERIAL
-    if(variant_ns::holds_alternative<usb_serial_port>(d.ep())) {
+    if(std::holds_alternative<usb_serial_port>(d.ep())) {
         auto& ep = d.serial();
         ep.open();
         ep.set_option(boost::asio::serial_port::baud_rate(115200), ec);
@@ -108,7 +108,7 @@ bool wireless_configurator_service::sync(dongle& dongle, bool flash) {
 #endif
 
 #ifdef MOBSYA_TDM_ENABLE_USB
-    if(variant_ns::holds_alternative<usb_device>(d.ep())) {
+    if(std::holds_alternative<usb_device>(d.ep())) {
         auto& ep = d.usb();
         ep.open();
         ep.set_baud_rate(usb_device::baud_rate::baud_115200);
@@ -128,7 +128,7 @@ bool wireless_configurator_service::sync(dongle& dongle, bool flash) {
     }
 
 #ifdef MOBSYA_TDM_ENABLE_SERIAL
-    if(variant_ns::holds_alternative<usb_serial_port>(d.ep())) {
+    if(std::holds_alternative<usb_serial_port>(d.ep())) {
         auto& ep = d.serial();
         if(ep.write_some(boost::asio::buffer(&data, sizeof(data)), ec) != sizeof(data))
             return false;
@@ -138,7 +138,7 @@ bool wireless_configurator_service::sync(dongle& dongle, bool flash) {
     }
 #endif
 #ifdef MOBSYA_TDM_ENABLE_USB
-    if(variant_ns::holds_alternative<usb_device>(d.ep())) {
+    if(std::holds_alternative<usb_device>(d.ep())) {
         auto& ep = d.usb();
         if(ep.write_some(boost::asio::buffer(&data, sizeof(data)), ec) != sizeof(data))
             return false;
@@ -159,24 +159,24 @@ bool wireless_configurator_service::sync(dongle& dongle, bool flash) {
 
 
 auto wireless_configurator_service::configure_dongle(const node_id& n, uint16_t network_id, uint8_t channel)
-    -> tl::expected<std::reference_wrapper<const dongle>, configure_error> {
+    -> std::expected<std::reference_wrapper<const dongle>, configure_error> {
 
     auto it =
         std::find_if(m_dongles.begin(), m_dongles.end(), [&n](const auto& pair) { return pair.second.uuid == n; });
     if(it == std::end(m_dongles)) {
-        return tl::make_unexpected(configure_error::no_such_dongle);
+        return std::unexpected(configure_error::no_such_dongle);
     }
     auto& d = it->second;
     d.network_id = network_id;
     if(channel > 2) {
-        return tl::make_unexpected(configure_error::sync_failed);
+        return std::unexpected(configure_error::sync_failed);
     }
     d.channel = channel;
 
     if(!(sync(d, true) && sync(d, false)) || d.channel != channel || d.network_id != network_id) {
         m_dongles.erase(it);
         wireless_dongles_changed();
-        return tl::make_unexpected(configure_error::sync_failed);
+        return std::unexpected(configure_error::sync_failed);
     }
 
     wireless_dongles_changed();

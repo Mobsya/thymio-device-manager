@@ -1,5 +1,5 @@
 include("${CMAKE_CURRENT_LIST_DIR}/FetchLocked.cmake")
-foreach(name IN ITEMS expected flatbuffers fmt variant pugixml range_v3 spdlog)
+foreach(name IN ITEMS flatbuffers fmt pugixml spdlog)
   tdm_archive(${name})
 endforeach()
 
@@ -12,22 +12,7 @@ tdm_headers(fmt-header-only "${fmt_SOURCE_DIR}/include")
 target_compile_definitions(fmt-header-only INTERFACE FMT_HEADER_ONLY)
 target_compile_definitions(spdlog INTERFACE SPDLOG_FMT_EXTERNAL)
 target_link_libraries(spdlog INTERFACE fmt-header-only)
-tdm_headers(tl_expected "${expected_SOURCE_DIR}/include")
-tdm_headers(mpark_variant "${variant_SOURCE_DIR}/include")
-tdm_headers(range-v3 "${range_v3_SOURCE_DIR}/include")
-# Qualify the outer alias before partition_ declares its own invoke alias.
-# Recent GCC rejects the ambiguous unqualified name in the pinned meta header.
-file(READ "${range_v3_SOURCE_DIR}/include/meta/meta.hpp" meta_contents)
-string(REPLACE "if_<invoke<Fn, A>, pair<list<Yes..., A>" "if_<meta::invoke<Fn, A>, pair<list<Yes..., A>" meta_contents "${meta_contents}")
-set(meta_generated "${CMAKE_BINARY_DIR}/generated/range-v3/meta/meta.hpp")
-set(meta_existing "")
-if(EXISTS "${meta_generated}")
-  file(READ "${meta_generated}" meta_existing)
-endif()
-if(NOT meta_contents STREQUAL meta_existing)
-  file(WRITE "${meta_generated}" "${meta_contents}")
-endif()
-target_include_directories(range-v3 BEFORE INTERFACE "${CMAKE_BINARY_DIR}/generated/range-v3")
+
 add_library(Boost::asio INTERFACE IMPORTED)
 set_property(TARGET Boost::asio PROPERTY INTERFACE_LINK_LIBRARIES Boost::headers Boost::regex Threads::Threads)
 

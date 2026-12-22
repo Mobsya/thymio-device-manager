@@ -20,7 +20,7 @@ jobs:
         include:
           - os: ubuntu-26.04
             preset: linux-x64
-          - os: windows-2022
+          - os: windows-2025
             preset: windows-x64
           - os: macos-15-intel
             preset: macos-x86_64
@@ -52,6 +52,7 @@ jobs:
           "C:\Strawberry\perl\bin" >> $env:GITHUB_PATH
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'Visual Studio C++ tools not found' }
           $devcmd = Join-Path $vs 'Common7\Tools\VsDevCmd.bat'
           $environment = & cmd /s /c "`"$devcmd`" -arch=x64 -host_arch=x64 >nul && set"
           foreach ($line in $environment) {
@@ -65,6 +66,10 @@ jobs:
       - name: Verify Windows compiler and linker selection
         if: runner.os == 'Windows'
         run: |
+          Write-Host "MSVC tools $env:VCToolsVersion"
+          if ([version]$env:VCToolsVersion -lt [version]'14.52') {
+            throw 'MSVC 14.52 or newer is required for /std:c++23'
+          }
           $msvcBin = Join-Path $env:VCToolsInstallDir 'bin\Hostx64\x64'
           foreach ($tool in @('cl', 'link', 'lib', 'nmake')) {
             # Only the first PATH match determines which executable is selected.

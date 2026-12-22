@@ -7,7 +7,7 @@
 #ifdef MOBSYA_TDM_ENABLE_SERIAL
 #    include "serial_usb_device.h"
 #endif
-#include "variant_compat.h"
+#include <variant>
 
 namespace mobsya {
 
@@ -24,76 +24,74 @@ public:
     ~aseba_device();
 
     using tcp_socket = boost::asio::ip::tcp::socket;
-    using endpoint_t = variant_ns::variant<variant_ns::monostate, tcp_socket
+    using endpoint_t = std::variant<std::monostate, tcp_socket
 #ifdef MOBSYA_TDM_ENABLE_USB
-                                           ,
-                                           usb_device
+                                    , usb_device
 #endif
 #ifdef MOBSYA_TDM_ENABLE_SERIAL
-                                           ,
-                                           usb_serial_port
+                                    , usb_serial_port
 #endif
-                                           >;
+                                    >;
 #ifdef MOBSYA_TDM_ENABLE_USB
     const usb_device& usb() const {
-        return variant_ns::get<usb_device>(m_endpoint);
+        return std::get<usb_device>(m_endpoint);
     }
 
     usb_device& usb() {
-        return variant_ns::get<usb_device>(m_endpoint);
+        return std::get<usb_device>(m_endpoint);
     }
 #endif
 
 #ifdef MOBSYA_TDM_ENABLE_SERIAL
     const usb_serial_port& serial() const {
-        return variant_ns::get<usb_serial_port>(m_endpoint);
+        return std::get<usb_serial_port>(m_endpoint);
     }
 
     usb_serial_port& serial() {
-        return variant_ns::get<usb_serial_port>(m_endpoint);
+        return std::get<usb_serial_port>(m_endpoint);
     }
 
 #endif
 
     const tcp_socket& tcp() const {
-        return variant_ns::get<tcp_socket>(m_endpoint);
+        return std::get<tcp_socket>(m_endpoint);
     }
 
     tcp_socket& tcp() {
-        return variant_ns::get<tcp_socket>(m_endpoint);
+        return std::get<tcp_socket>(m_endpoint);
     }
 
     bool is_usb() const {
 #ifdef MOBSYA_TDM_ENABLE_USB
-        if(variant_ns::holds_alternative<usb_device>(m_endpoint)) {
-            return variant_ns::get<usb_device>(m_endpoint).usb_device_id() == THYMIO2_DEVICE_ID;
+        if(std::holds_alternative<usb_device>(m_endpoint)) {
+            return std::get<usb_device>(m_endpoint).usb_device_id() == THYMIO2_DEVICE_ID;
         }
 #endif
 #ifdef MOBSYA_TDM_ENABLE_SERIAL
-        if(variant_ns::holds_alternative<usb_serial_port>(m_endpoint)) {
-            return variant_ns::get<usb_serial_port>(m_endpoint).usb_device_id() == THYMIO2_DEVICE_ID;
+        if(std::holds_alternative<usb_serial_port>(m_endpoint)) {
+            return std::get<usb_serial_port>(m_endpoint).usb_device_id() == THYMIO2_DEVICE_ID;
         }
 #endif
         return false;
     }
 
     bool is_empty() const {
-        return variant_ns::holds_alternative<variant_ns::monostate>(m_endpoint);
+        return std::holds_alternative<std::monostate>(m_endpoint);
     }
 
     bool is_tcp() const {
-        return variant_ns::holds_alternative<tcp_socket>(m_endpoint);
+        return std::holds_alternative<tcp_socket>(m_endpoint);
     }
 
     bool is_wireless() const {
 #ifdef MOBSYA_TDM_ENABLE_USB
-        if(variant_ns::holds_alternative<usb_device>(m_endpoint)) {
-            return variant_ns::get<usb_device>(m_endpoint).usb_device_id() == THYMIO_WIRELESS_DEVICE_ID;
+        if(std::holds_alternative<usb_device>(m_endpoint)) {
+            return std::get<usb_device>(m_endpoint).usb_device_id() == THYMIO_WIRELESS_DEVICE_ID;
         }
 #endif
 #ifdef MOBSYA_TDM_ENABLE_SERIAL
-        if(variant_ns::holds_alternative<usb_serial_port>(m_endpoint)) {
-            return variant_ns::get<usb_serial_port>(m_endpoint).usb_device_id() == THYMIO_WIRELESS_DEVICE_ID;
+        if(std::holds_alternative<usb_serial_port>(m_endpoint)) {
+            return std::get<usb_serial_port>(m_endpoint).usb_device_id() == THYMIO_WIRELESS_DEVICE_ID;
         }
 #endif
         return false;
@@ -105,16 +103,16 @@ public:
 
     boost::asio::any_io_executor get_executor() {
 #ifdef MOBSYA_TDM_ENABLE_SERIAL
-        if(variant_ns::holds_alternative<usb_serial_port>(m_endpoint)) {
-            return variant_ns::get<usb_serial_port>(m_endpoint).get_executor();
+        if(std::holds_alternative<usb_serial_port>(m_endpoint)) {
+            return std::get<usb_serial_port>(m_endpoint).get_executor();
         }
 #endif
 #ifdef MOBSYA_TDM_ENABLE_USB
-        if(variant_ns::holds_alternative<usb_device>(m_endpoint)) {
-            return variant_ns::get<usb_device>(m_endpoint).get_executor();
+        if(std::holds_alternative<usb_device>(m_endpoint)) {
+            return std::get<usb_device>(m_endpoint).get_executor();
         }
 #endif
-        return variant_ns::get<tcp_socket>(m_endpoint).get_executor();
+        return std::get<tcp_socket>(m_endpoint).get_executor();
     }
 
     void close();

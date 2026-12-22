@@ -186,8 +186,8 @@ void aseba_endpoint::read_aseba_message() {
             that->handle_read(ec, msg);
         });
 
-    variant_ns::visit(
-        overloaded{[](variant_ns::monostate&) {},
+    std::visit(
+        overloaded{[](std::monostate&) {},
                    [&cb](auto& underlying) { mobsya::async_read_aseba_message(underlying, std::move(cb)); }},
         m_endpoint.ep());
 }

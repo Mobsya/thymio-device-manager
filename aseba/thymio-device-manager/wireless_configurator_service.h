@@ -1,12 +1,11 @@
 #pragma once
 #include <boost/asio/io_context.hpp>
+#include <expected>
 #include <vector>
-#include <range/v3/span.hpp>
 
 #include "log.h"
 #include "aseba_node.h"
 #include "aseba_node_registery.h"
-#include "tl/expected.hpp"
 
 namespace mobsya {
 
@@ -49,7 +48,7 @@ public:
 
     enum class configure_error { no_such_dongle, sync_failed };
 
-    tl::expected<std::reference_wrapper<const dongle>, configure_error>
+    std::expected<std::reference_wrapper<const dongle>, configure_error>
     configure_dongle(const node_id& n, uint16_t network_id, uint8_t channel);
 
 private:

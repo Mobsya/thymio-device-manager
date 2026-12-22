@@ -6,9 +6,6 @@
 #include <optional>
 #include "discovery.h"
 #include <boost/signals2.hpp>
-#include <range/v3/view/filter.hpp>
-#include <range/v3/view/transform.hpp>
-#include <range/v3/algorithm/find_if.hpp>
 #include "aseba_node.h"
 #include "node_id.h"
 #include "group.h"

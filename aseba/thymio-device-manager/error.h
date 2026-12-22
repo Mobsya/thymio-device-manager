@@ -1,4 +1,5 @@
 #pragma once
+#include <expected>
 #ifdef MOBSYA_TDM_ENABLE_USB
 #    include <libusb.h>
 #endif
@@ -25,15 +26,15 @@ public:
 const boost::system::error_category& get_tdm_error_category();
 
 inline boost::system::error_code make_error_code(error_code e) {
-    return boost::system::error_code(static_cast<int>(e), tdm_error_category());
+    return boost::system::error_code(static_cast<int>(e), get_tdm_error_category());
 }
 
 inline boost::system::error_code make_error_code(int e) {
-    return boost::system::error_code(e, tdm_error_category());
+    return boost::system::error_code(e, get_tdm_error_category());
 }
 
 inline auto make_unexpected(error_code e) {
-    return tl::make_unexpected(make_error_code(e));
+    return std::unexpected(make_error_code(e));
 }
 
 inline auto make_unexpected(int e) {
@@ -91,7 +92,7 @@ namespace usb {
 
 
     inline auto make_unexpected(error_code e) {
-        return tl::make_unexpected(make_error_code(e));
+        return std::unexpected(make_error_code(e));
     }
 
     inline auto make_unexpected(libusb_error e) {

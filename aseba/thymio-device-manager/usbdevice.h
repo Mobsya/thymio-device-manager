@@ -1,4 +1,5 @@
 #pragma once
+#include <expected>
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/basic_io_object.hpp>
 #include <boost/asio/buffer.hpp>
@@ -149,14 +150,14 @@ public:
     void close(implementation_type& impl);
     bool is_open(implementation_type& impl);
     native_handle_type native_handle(const implementation_type& impl) const;
-    tl::expected<void, boost::system::error_code> open(implementation_type& impl);
+    std::expected<void, boost::system::error_code> open(implementation_type& impl);
 
     template <typename ConstBufferSequence>
-    tl::expected<std::size_t, boost::system::error_code> write_some(implementation_type& impl,
+    std::expected<std::size_t, boost::system::error_code> write_some(implementation_type& impl,
                                                                     const ConstBufferSequence& buffers);
 
     template <typename MutableBufferSequence>
-    tl::expected<std::size_t, boost::system::error_code> read_some(implementation_type& impl,
+    std::expected<std::size_t, boost::system::error_code> read_some(implementation_type& impl,
                                                                    const MutableBufferSequence& buffers);
 
     std::size_t write_channel_chunk_size(const implementation_type& impl) const;
@@ -213,7 +214,7 @@ public:
     void close();
     bool is_open();
     native_handle_type native_handle() const;
-    tl::expected<void, boost::system::error_code> open();
+    std::expected<void, boost::system::error_code> open();
 
     usb_device_identifier usb_device_id() const;
     std::string usb_device_name() const;
@@ -257,7 +258,7 @@ public:
 
     template <typename ConstBufferSequence>
     std::size_t write_some(const ConstBufferSequence& buffers, boost::system::error_code& ec) {
-        tl::expected<std::size_t, boost::system::error_code> r = this->write_some(buffers);
+        std::expected<std::size_t, boost::system::error_code> r = this->write_some(buffers);
         if(r)
             return r.value();
         ec = r.error();
@@ -274,7 +275,7 @@ public:
 
     template <typename MutableBufferSequence>
     std::size_t read_some(const MutableBufferSequence& buffers, boost::system::error_code& ec) {
-        tl::expected<std::size_t, boost::system::error_code> r = this->read_some(buffers);
+        std::expected<std::size_t, boost::system::error_code> r = this->read_some(buffers);
         if(r)
             return r.value();
         ec = r.error();
@@ -328,7 +329,7 @@ private:
 };
 
 template <typename ConstBufferSequence>
-tl::expected<std::size_t, boost::system::error_code>
+std::expected<std::size_t, boost::system::error_code>
 usb_device_service::write_some(implementation_type& impl, const ConstBufferSequence& buffers) {
 
     std::size_t total_writen = 0;
@@ -349,7 +350,7 @@ usb_device_service::write_some(implementation_type& impl, const ConstBufferSeque
 }
 
 template <typename MutableBufferSequence>
-tl::expected<std::size_t, boost::system::error_code>
+std::expected<std::size_t, boost::system::error_code>
 usb_device_service::read_some(implementation_type& impl, const MutableBufferSequence& buffers) {
 
     std::size_t total_read = 0;
